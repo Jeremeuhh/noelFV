@@ -1,4 +1,5 @@
-// Organisation d'un Noël : événement, lien d'invitation, participants et foyers, exclusions, tirage.
+// Organisation d'un Noël : événement, lien d'invitation, participants et foyers, exclusions, tirage,
+// vidéos.
 // Le tirage est calculé ici (draw.js) puis envoyé à admin_save_draw, qui le vérifie ; les paires
 // ne sont jamais affichées ni gardées.
 import { boot, render } from '../lib/layout.js';
@@ -8,13 +9,16 @@ import { message } from '../lib/errors.js';
 import { newInviteCode, inviteLink } from '../lib/invite.js';
 import { planDraw } from '../lib/drawplan.js';
 import { DrawError } from '../draw.js';
+import { checkVideo, videoPath, megabytes } from '../lib/video.js';
+import { uploadVideo } from '../lib/upload.js';
 
 const ctx = await boot({ auth: true, admin: true });
 
 // Le code d'invitation n'est gardé en base que sous forme d'empreinte : on le garde sur cet appareil.
 const codeKey = (id) => `noelfv:invitation:${id}`;
-const state = { events: [], ev: null, people: [], excl: [], prog: null, confirmRedraw: false };
-const SECTIONS = ['event', 'invite', 'people', 'excl', 'draw'];
+// uploads : envois en cours par participant, gardés hors du rendu pour survivre aux rafraîchissements.
+const state = { events: [], ev: null, people: [], excl: [], videos: [], prog: null, confirmRedraw: false, uploads: {} };
+const SECTIONS = ['event', 'invite', 'people', 'excl', 'draw', 'videos'];
 const slots = Object.fromEntries(SECTIONS.map((k) => [k, h('div', { id: `bloc-${k}` })]));
 // Une zone de message par section, créée une fois pour que les lecteurs d'écran l'annoncent.
 const outs = Object.fromEntries(SECTIONS.map((k) => [k, status()]));
@@ -38,25 +42,26 @@ async function start() {
 
 async function load() {
   const id = state.ev.id;
-  const [e, p, x, g] = await Promise.all([
+  const [e, p, x, g, v] = await Promise.all([
     sb.from('events').select('*').eq('id', id).single(),
     sb.from('participants').select('user_id, household, approved, created_at, profiles (display_name, email)')
       .eq('event_id', id).order('created_at'),
     sb.from('exclusions').select('giver_id, receiver_id').eq('event_id', id),
     sb.rpc('draw_progress', { p_event_id: id }).single(),
+    sb.from('videos').select('user_id, path, size').eq('event_id', id),
   ]);
-  const err = e.error || p.error || x.error || g.error;
+  const err = e.error || p.error || x.error || g.error || v.error;
   if (err) throw err;
-  Object.assign(state, { ev: e.data, people: p.data, excl: x.data, prog: g.data });
+  Object.assign(state, { ev: e.data, people: p.data, excl: x.data, prog: g.data, videos: v.data });
   lead.textContent = state.ev.title;
 }
 
-const builders = { event: eventCard, invite: inviteCard, people: peopleCard, excl: exclCard, draw: drawCard };
+const builders = { event: eventCard, invite: inviteCard, people: peopleCard, excl: exclCard, draw: drawCard, videos: videosCard };
 
 // Redessine des sections sans perdre le focus clavier (les contrôles ont des id stables).
 function paint(...names) {
   const focused = document.activeElement?.id;
-  for (const k of names.length ? names : ['invite', 'people', 'excl', 'draw']) slots[k].replaceChildren(builders[k]());
+  for (const k of names.length ? names : ['invite', 'people', 'excl', 'draw', 'videos']) slots[k].replaceChildren(builders[k]());
   const again = focused && document.getElementById(focused);
   if (again && again !== document.activeElement) again.focus({ preventScroll: true });
 }
@@ -75,13 +80,16 @@ async function act(section, btn, label, run) {
 }
 const must = async (query) => { const { data, error } = await query; if (error) throw error; return data; };
 
-// Bouton à double clic pour les actions qu'on ne veut pas faire par mégarde.
-function armed(label, confirmLabel, attrs, run) {
+// Bouton à double clic pour les actions qu'on ne veut pas faire par mégarde. who : pour qui
+// (ajouté au nom accessible, qui suit l'état armé).
+function armed(label, confirmLabel, attrs, run, who = '') {
+  const set = (text) => { btn.textContent = text; if (who) btn.setAttribute('aria-label', `${text} : ${who}`); };
   const btn = h('button', { type: 'button', ...attrs, onclick: () => {
     if (btn.dataset.armed) return run(btn);
     btn.dataset.armed = '1';
-    btn.textContent = confirmLabel;
-  }, onblur: () => { if (!btn.disabled) { delete btn.dataset.armed; btn.textContent = label; } } }, label);
+    set(confirmLabel);
+  }, onblur: () => { if (!btn.disabled) { delete btn.dataset.armed; set(label); } } }, label);
+  set(label);
   return btn;
 }
 
@@ -229,22 +237,24 @@ function pendingRow(p) {
         await must(sb.from('participants').update({ approved: true }).eq('event_id', state.ev.id).eq('user_id', p.user_id));
         return state.ev.status === 'drawn' ? `${name(p)} est validé : ajoute-le au tirage plus bas.` : `${name(p)} est validé.`;
       }) }, 'Valider'),
-    armed('Refuser', 'Confirmer le refus', { class: 'btn small danger', id: `no-${p.user_id}`, 'aria-label': `Refuser ${name(p)}` },
-      (btn) => removePerson(p, btn, `L’inscription de ${name(p)} est refusée.`)));
+    armed('Refuser', 'Confirmer le refus', { class: 'btn small danger', id: `no-${p.user_id}` },
+      (btn) => removePerson(p, btn, `L’inscription de ${name(p)} est refusée.`), name(p)));
 }
 
 function personRow(p) {
   const input = h('input', { id: `foyer-${p.user_id}`, list: 'foyers', maxlength: 40, placeholder: 'Foyer', value: p.household ?? '',
     'aria-label': `Foyer de ${name(p)}`, autocomplete: 'off', onchange: () => saveHousehold(p, input) });
   return h('li', {}, who(p), input,
-    armed('Retirer', 'Confirmer le retrait', { class: 'btn small danger', id: `out-${p.user_id}`, 'aria-label': `Retirer ${name(p)}` },
+    armed('Retirer', 'Confirmer le retrait', { class: 'btn small danger', id: `out-${p.user_id}` },
       (btn) => removePerson(p, btn, state.ev.status === 'drawn'
         ? `${name(p)} est retiré. Relance le tirage pour que tout le monde ait un destinataire valide.`
-        : `${name(p)} est retiré.`)));
+        : `${name(p)} est retiré.`), name(p)));
 }
 
 function removePerson(p, btn, done) {
   return act('people', btn, 'Retrait…', async () => {
+    const video = state.videos.find((v) => v.user_id === p.user_id);
+    if (video) await dropVideo(video);
     await must(sb.from('participants').delete().eq('event_id', state.ev.id).eq('user_id', p.user_id));
     return done;
   });
@@ -377,6 +387,73 @@ function runDraw(btn) {
       + (mutual ? ' Avec ces contraintes, deux personnes s’offrent forcément leur cadeau l’une à l’autre.' : '');
   });
 }
+
+// ---------- Vidéos ----------
+
+// Créée une fois : reste ouverte d'un rafraîchissement à l'autre.
+const handbrake = h('details', { class: 'more', id: 'aide-handbrake' },
+  h('summary', {}, 'Vidéo trop lourde ou refusée ? La réduire avec HandBrake'),
+  h('ol', { class: 'list' },
+    h('li', {}, 'Installe HandBrake, gratuit : ', h('a', { href: 'https://handbrake.fr/', rel: 'noopener noreferrer', target: '_blank' }, 'handbrake.fr'), '.'),
+    h('li', {}, 'Ouvre la vidéo dans HandBrake.'),
+    h('li', {}, 'Préréglage (Preset) : General › Fast 720p30.'),
+    h('li', {}, 'Format : MP4, puis Start Encode.'),
+    h('li', {}, 'Dépose ici le fichier obtenu (en général bien moins de 45 Mo).')));
+
+function videosCard() {
+  const approved = state.people.filter((p) => p.approved);
+  return card('videos', `Vidéos (${state.videos.length}/${approved.length})`,
+    h('p', { class: 'hint' }, 'Une vidéo par participant, visible par lui seul sur sa page cadeau. MP4 ou MOV, 50 Mo maximum : vise du 720p de moins de 45 Mo.'),
+    approved.length ? h('ul', { class: 'admin-list' }, approved.map(videoRow)) : h('p', { class: 'muted' }, 'Valide d’abord des participants.'),
+    handbrake);
+}
+
+function videoRow(p) {
+  const video = state.videos.find((v) => v.user_id === p.user_id);
+  const up = state.uploads[p.user_id];
+  const input = h('input', { type: 'file', id: `vid-${p.user_id}`, class: 'sr-only', accept: 'video/mp4,video/quicktime,.mp4,.m4v,.mov',
+    'aria-label': `Vidéo de ${name(p)}`, disabled: !!up, onchange: () => sendVideo(p, input) });
+  return h('li', {}, h('span', { class: 'who' }, name(p),
+    h('small', {}, up ? 'Envoi en cours…' : video ? `Vidéo déposée · ${megabytes(video.size)}` : 'Pas encore de vidéo')),
+    up ? [up.bar, up.text] : h('label', { class: 'btn small file' }, video ? 'Remplacer' : 'Choisir une vidéo', input),
+    video && !up ? armed('Supprimer', 'Confirmer la suppression', { class: 'btn small danger', id: `vdel-${p.user_id}` },
+      (btn) => act('videos', btn, 'Suppression…', async () => { await dropVideo(video); return `Vidéo de ${name(p)} supprimée.`; }),
+      `vidéo de ${name(p)}`) : null);
+}
+
+async function sendVideo(p, input) {
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  const ok = checkVideo(file);
+  if (ok.error) { handbrake.open = true; return say(outs.videos, `${name(p)} : ${ok.error}`, 'warn'); }
+  const bar = h('progress', { max: 100, value: 0, 'aria-label': `Envoi de la vidéo de ${name(p)}` });
+  const pct = h('span', { class: 'pct', 'aria-hidden': 'true' }, '0 %');
+  state.uploads[p.user_id] = { bar, text: pct };
+  paint('videos');
+  say(outs.videos, `Envoi de la vidéo de ${name(p)}…`);
+  const path = videoPath(state.ev.id, p.user_id);
+  let text, tone = 'ok';
+  try {
+    await uploadVideo(file, path, ok.type, (f) => { bar.value = Math.floor(f * 100); pct.textContent = `${bar.value} %`; });
+    await must(sb.from('videos').upsert({ event_id: state.ev.id, user_id: p.user_id, path, size: file.size, mime: ok.type }));
+    text = `Vidéo de ${name(p)} envoyée (${megabytes(file.size)}).`;
+  } catch (err) { text = message(err); tone = 'warn'; }
+  delete state.uploads[p.user_id];
+  try { await load(); } catch { /* la liste se mettra à jour au prochain chargement */ }
+  paint();
+  document.getElementById(`vid-${p.user_id}`)?.focus();
+  say(outs.videos, text, tone);
+}
+
+async function dropVideo(video) {
+  const { error } = await sb.storage.from('videos').remove([video.path]);
+  if (error) throw error;
+  await must(sb.from('videos').delete().eq('event_id', state.ev.id).eq('user_id', video.user_id));
+}
+
+// Quitter la page pendant un envoi l'interromprait (il reprendra au prochain essai).
+addEventListener('beforeunload', (e) => { if (Object.keys(state.uploads).length) e.preventDefault(); });
 
 // En dernier : start() utilise les constantes ci-dessus.
 if (ctx) await start();

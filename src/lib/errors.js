@@ -22,6 +22,8 @@ export function message(error) {
   if (error.code === '42501') return 'Action réservée à l’organisateur.';
   // Nos fonctions SQL lèvent déjà des messages en français (codes 22023, P0002).
   if (['22023', 'P0002', 'P0001'].includes(error.code) && error.message) return error.message;
+  // Erreurs de l'appli déjà rédigées pour l'utilisateur (envoi de vidéo…).
+  if (error.code === 'app' && error.message) return error.message;
   if (error.name === 'AuthRetryableFetchError' || /fetch|network/i.test(error.message || '')) {
     return 'Connexion impossible : vérifie ton réseau et réessaie.';
   }
