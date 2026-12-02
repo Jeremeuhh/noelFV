@@ -57,6 +57,14 @@ export function fmtDate(d) {
   return new Date(dateOnly ? `${d}T00:00` : d).toLocaleString('fr-FR', opts);
 }
 
+// timestamptz <-> valeur d'un <input type="datetime-local"> (heure locale, à la minute).
+export function toLocalInput(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+export const fromLocalInput = (v) => (v ? new Date(v).toISOString() : null);
+
 export function fmtMoney(n) {
   if (n == null || n === '') return '';
   const v = Number(n);

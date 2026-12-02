@@ -224,3 +224,20 @@ code { background: #f1ece2; padding: .05rem .35rem; border-radius: 6px; font-siz
 .nav a { text-decoration: none; }
 .nav a[aria-current="page"], .nav a:hover { text-decoration: underline; }
 .linkish { background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+
+/* ---------- Organisation ---------- */
+.admin-list { list-style: none; padding: 0; margin: 0 0 .75rem; }
+.admin-list li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .6rem;
+  padding: .6rem 0; border-bottom: 1px dashed var(--line);
+}
+.admin-list .who { flex: 1 1 11rem; min-width: 0; font-weight: 600; }
+.admin-list .who small { display: block; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+.admin-list input { flex: 1 1 8rem; width: auto; }
+.admin-list .btn { flex: 0 0 auto; width: auto; }
+.stats { list-style: none; padding: 0; margin: .25rem 0 1rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .5rem; }
+.stats li { background: #f1ece2; border-radius: 10px; padding: .5rem .7rem; color: var(--muted); font-size: .9rem; }
+.stats strong { display: block; color: var(--green); font: 700 1.5rem/1.2 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+.confirm { border: 2px solid var(--red); border-radius: 12px; padding: .8rem 1rem; margin-top: .75rem; background: #fff7f5; }
+.confirm p { margin-top: 0; }
+.roster a { color: inherit; }

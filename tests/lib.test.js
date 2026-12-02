@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { message } from '../src/lib/errors.js';
-import { revealed, fmtMoney, clean } from '../src/lib/dom.js';
+import { revealed, fmtMoney, clean, toLocalInput, fromLocalInput } from '../src/lib/dom.js';
 
 test('erreurs : codes Auth traduits', () => {
   assert.equal(message({ code: 'invalid_credentials' }), 'Email ou mot de passe incorrect.');
@@ -29,4 +29,12 @@ test('formats : budget et saisies bornées', () => {
   assert.equal(fmtMoney(null), '');
   assert.equal(clean('  Chloé  ', 3), 'Chl');
   assert.equal(clean(42, 10), '');
+});
+
+test('dates : aller-retour datetime-local <-> timestamptz', () => {
+  const iso = fromLocalInput('2026-12-24T18:00');
+  assert.equal(new Date(iso).getHours(), 18);
+  assert.equal(toLocalInput(iso), '2026-12-24T18:00');
+  assert.equal(toLocalInput(null), '');
+  assert.equal(fromLocalInput(''), null);
 });
