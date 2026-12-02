@@ -31,6 +31,7 @@ Tests :
 npm test           # tirage, préparation du tirage, invitations, vidéos, formats
 npm run test:e2e   # parcours complets dans Chromium sans fenêtre, à 375 et 1280 px
 npm run test:db    # RLS et RPC sur la base distante, dans une transaction annulée
+E2E_BASE_URL=https://jeremeuhh.github.io/noelFV/ npm run test:e2e  # mêmes parcours sur le site publié
 npm run test:booster  # animation d'ouverture du cadeau, sur sa page de démo (ffmpeg requis)
 ```
 
