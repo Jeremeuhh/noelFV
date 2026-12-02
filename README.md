@@ -18,6 +18,9 @@ VITE_SUPABASE_ANON_KEY=sb_publishable_…   # clé publique, elle finit dans le 
 # Local uniquement, sans préfixe VITE_ (donc jamais dans le site) : tests e2e et SQL
 SUPABASE_SERVICE_ROLE_KEY=…
 SUPABASE_DB_PASSWORD=…
+# SMTP Gmail, lu par `npx supabase config push` (voir Mails)
+SMTP_GMAIL_USER=…@gmail.com
+SMTP_GMAIL_APP_PASSWORD=…
 ```
 
 ```sh
@@ -64,9 +67,14 @@ Une vidéo par participant, en MP4 ou MOV, 50 Mo au plus. Vise du 720p H.264 de 
 
 ## Mails
 
-- Le SMTP par défaut de Supabase n'envoie qu'aux membres de l'organisation Supabase, et quelques mails par heure. Il suffit pour essayer en local, pas pour inviter des amis.
-- Pour la mise en ligne, renseigne un SMTP dans *Authentication › Emails › SMTP Settings* (Resend, Brevo…). Il sert aux mails de confirmation et de mot de passe oublié.
-- Le mail « c'est tiré » passe par l'Edge Function `supabase/functions/notify-drawn`. Les secrets SMTP et la commande de déploiement sont en tête du fichier. Elle sort par le port 465. Une fois déployée, construis le site avec `VITE_NOTIFY_DRAWN=on` pour afficher le bouton *Prévenir tout le monde par mail*.
+- Les mails de confirmation et de mot de passe oublié partent par Gmail (mot de passe d'application, port 465), en français aux couleurs du site (`supabase/templates/`), 30 par heure au plus.
+- Les réglages sont dans `supabase/config.jsonc`. L'adresse et le mot de passe viennent de `.env.local` (`SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD`) : charge-le avant `config push`, sinon le SMTP recevrait des valeurs vides.
+
+  ```sh
+  set -a; . ./.env.local; set +a; npx supabase config push --yes
+  ```
+
+- Le mail « c'est tiré » passe par l'Edge Function `supabase/functions/notify-drawn`, avec le même compte Gmail. Ses secrets et sa commande de déploiement sont en tête du fichier. Le bouton *Prévenir tout le monde par mail* apparaît quand la variable de dépôt `VITE_NOTIFY_DRAWN` vaut `on`.
 
 ## Publier sur GitHub Pages
 

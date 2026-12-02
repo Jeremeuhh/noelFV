@@ -5,10 +5,10 @@
 // vérifie le jeton, puis qu'il est admin, et lit les adresses avec la clé service que Supabase
 // injecte dans l'environnement de la fonction (jamais côté navigateur).
 //
-// PAS ENCORE DÉPLOYÉE : il faut d'abord choisir le SMTP. Ensuite :
+// Déploiement (SMTP Gmail, mot de passe d'application ; vérification du jeton faite ici) :
 //   npx supabase secrets set SMTP_HOST=… SMTP_PORT=465 SMTP_USER=… SMTP_PASS=… \
 //     SMTP_FROM="Noël canadien <noel@domaine>" SITE_URL=https://jeremeuhh.github.io/noelFV/
-//   npx supabase functions deploy notify-drawn
+//   npx supabase functions deploy notify-drawn --use-api --no-verify-jwt
 // puis VITE_NOTIFY_DRAWN=on au build pour afficher le bouton. Les fonctions Supabase ne peuvent
 // pas sortir sur les ports 25 et 587 : utiliser le port 465 (SMTPS).
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -37,8 +37,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors(req) });
   if (req.method !== 'POST') return json(req, { error: 'Méthode non permise.' }, 405);
-  if (!SITE_URL || !env('SMTP_HOST') || !env('SMTP_FROM')) return json(req, { error: 'SMTP non configuré.' }, 503);
-
   // Qui appelle ? Le jeton est vérifié par Supabase Auth, puis le rôle admin en base.
   const service = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } });
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -46,6 +44,8 @@ Deno.serve(async (req) => {
   if (!auth?.user) return json(req, { error: 'Connexion requise.' }, 401);
   const { data: me } = await service.from('profiles').select('is_admin').eq('id', auth.user.id).maybeSingle();
   if (!me?.is_admin) return json(req, { error: 'Réservé à l’organisateur.' }, 403);
+  // Après l'authentification : un inconnu n'apprend rien de la configuration.
+  if (!SITE_URL || !env('SMTP_HOST') || !env('SMTP_FROM')) return json(req, { error: 'SMTP non configuré.' }, 503);
 
   const { event_id: eventId } = await req.json().catch(() => ({}));
   if (typeof eventId !== 'string' || !UUID.test(eventId)) return json(req, { error: 'Événement invalide.' }, 400);

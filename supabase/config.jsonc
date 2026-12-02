@@ -231,7 +231,8 @@
 
     "rate_limit": {
       // Number of emails that can be sent per hour. Requires auth.email.smtp to be enabled.
-      "email_sent": 2,
+      // 30 par heure : de quoi inscrire tout le groupe le même soir (Gmail en accepte bien plus).
+      "email_sent": 30,
       // Number of SMS messages that can be sent per hour. Requires auth.sms to be enabled.
       "sms_sent": 30,
       // Number of anonymous sign-ins that can be made per hour per IP address. Requires enable_anonymous_sign_ins = true.
@@ -275,24 +276,31 @@
       // Vaut aussi pour le lien de confirmation : 24 h (maximum autorisé).
       "otp_expiry": 86400,
 
-      // Use a production-ready SMTP server
-      // "smtp": {
-      //   "enabled": true,
-      //   "host": "smtp.sendgrid.net",
-      //   "port": 587,
-      //   "user": "apikey",
-      //   "pass": "env(SENDGRID_API_KEY)",
-      //   "admin_email": "admin@email.com",
-      //   "sender_name": "Admin"
-      // },
+      // SMTP Gmail (mot de passe d'application). Adresse et mot de passe viennent de .env.local
+      // (SMTP_GMAIL_USER, SMTP_GMAIL_APP_PASSWORD) : rien de personnel ni de secret dans le dépôt.
+      // Le port 465 (SSL direct) est aussi celui de l'Edge Function notify-drawn.
+      "smtp": {
+        "enabled": true,
+        "host": "smtp.gmail.com",
+        "port": 465,
+        "user": "env(SMTP_GMAIL_USER)",
+        "pass": "env(SMTP_GMAIL_APP_PASSWORD)",
+        "admin_email": "env(SMTP_GMAIL_USER)",
+        "sender_name": "Noël canadien"
+      },
 
-      // Uncomment to customize email template
-      // "template": {
-      //   "invite": {
-      //     "subject": "You have been invited",
-      //     "content_path": "./supabase/templates/invite.html"
-      //   }
-      // },
+      // Mails en français, aux couleurs du site. {{ .ConfirmationURL }} garde le redirect_to
+      // demandé par la page (localhost en dev, GitHub Pages en prod).
+      "template": {
+        "confirmation": {
+          "subject": "Confirme ton adresse pour le Noël canadien",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "Choisis un nouveau mot de passe pour le Noël canadien",
+          "content_path": "./supabase/templates/recovery.html"
+        }
+      },
 
       // Uncomment to customize notification email template
       // "notification": {
