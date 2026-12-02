@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Aucune requête réseau sortante (connect-src 'none'). Seules les vidéos YouTube ou Drive peuvent s'afficher dans un cadre. -->
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src https://www.youtube-nocookie.com https://drive.google.com">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#1f4d3a">
+  <title>Noël canadien</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='12' width='24' height='17' rx='2' fill='%23a3262a'/%3E%3Crect x='2' y='8' width='28' height='6' rx='2' fill='%23c0392b'/%3E%3Crect x='14' y='8' width='4' height='21' fill='%23e9c46a'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="src/style.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#app">Aller au contenu</a>
+  <header class="top">
+    <a class="brand" href="./" aria-label="Noël canadien, accueil">
+      <svg aria-hidden="true" viewBox="0 0 32 32" width="28" height="28"><rect x="4" y="12" width="24" height="17" rx="2" fill="#a3262a"/><rect x="2" y="8" width="28" height="6" rx="2" fill="#c0392b"/><rect x="14" y="8" width="4" height="21" fill="#e9c46a"/><path d="M16 8c-3-6-9-4-6 0m6 0c3-6 9-4 6 0" fill="none" stroke="#e9c46a" stroke-width="2"/></svg>
+      <span>Noël canadien</span>
+    </a>
+  </header>
+  <main id="app" tabindex="-1"><p class="card">Chargement…</p></main>
+  <footer class="foot">
+    <p>Sans compte ni serveur : le tirage se fait dans le navigateur.</p>
+  </footer>
+</body>
+</html>
