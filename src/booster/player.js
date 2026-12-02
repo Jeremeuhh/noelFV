@@ -82,6 +82,7 @@ export function createPlayer({ dialog, trigger, video, reduced }) {
     if (!dialog.open) return;
     videoEl.pause();
     tween?.kill();
+    gsap.set(panel, { clearProps: 'transform' }); // mesure juste, même si l'ouverture n'était pas finie
     const done = () => dialog.close();
     tween = reduced()
       ? gsap.to(panel, { opacity: 0, duration: 0.15, onComplete: done })
@@ -98,9 +99,14 @@ export function createPlayer({ dialog, trigger, video, reduced }) {
     e.preventDefault();
     close();
   };
-  // Un clic sur le fond (hors du panneau) ferme le lecteur.
+  // Un clic sur le fond (hors du panneau) ferme le lecteur, mais pas un glissé
+  // commencé dans le panneau (curseur de la vidéo) et relâché sur le fond.
+  let downOnBackdrop = false;
+  const onDown = (e) => {
+    downOnBackdrop = e.target === dialog;
+  };
   const onBackdrop = (e) => {
-    if (e.target === dialog) close();
+    if (e.target === dialog && downOnBackdrop) close();
   };
 
   // iOS n'enregistre pas une vidéo dans Photos depuis un lien : on passe par la feuille de partage.
@@ -157,6 +163,7 @@ export function createPlayer({ dialog, trigger, video, reduced }) {
   save.addEventListener('click', onSave);
   dialog.addEventListener('cancel', onCancel);
   dialog.addEventListener('close', onClosed);
+  dialog.addEventListener('pointerdown', onDown);
   dialog.addEventListener('click', onBackdrop);
 
   return {
@@ -170,6 +177,7 @@ export function createPlayer({ dialog, trigger, video, reduced }) {
       save.removeEventListener('click', onSave);
       dialog.removeEventListener('cancel', onCancel);
       dialog.removeEventListener('close', onClosed);
+      dialog.removeEventListener('pointerdown', onDown);
       dialog.removeEventListener('click', onBackdrop);
       if (dialog.open) dialog.close();
       videoEl.removeAttribute('src');

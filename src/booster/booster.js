@@ -143,6 +143,7 @@ export function mountBooster(container, opts = {}) {
   let tl = null;
   let spring = null;
   let progress = 0;
+  let tearDir = 1; // sens de la dernière déchirure, gardé pendant le retour élastique
   let packW = 0;
   let quarter = 0;
   let lastGrain = 0;
@@ -161,6 +162,7 @@ export function mountBooster(container, opts = {}) {
   // Le morceau arraché pivote autour du point de déchirure ; le reste tient encore au paquet.
   function setProgress(p, dir) {
     progress = p;
+    tearDir = dir;
     const cut = dir > 0 ? p : 1 - p;
     setClip(torn, dir > 0 ? stripClip(0, cut) : stripClip(cut, 1));
     setClip(rest, dir > 0 ? stripClip(cut, 1) : stripClip(0, cut));
@@ -179,6 +181,7 @@ export function mountBooster(container, opts = {}) {
     onStart() {
       if (state !== 'closed') return false;
       spring?.kill();
+      setProgress(0, tearDir); // un retour élastique interrompu repart de zéro
       packW = pack.offsetWidth;
       quarter = 0;
       setState('tearing');
@@ -239,6 +242,7 @@ export function mountBooster(container, opts = {}) {
   function open(dir = 1, auto = false) {
     if (state === 'opening' || state === 'revealed') return;
     spring?.kill();
+    if (progress > 0) dir = tearDir; // une déchirure entamée continue dans son sens
     gesture.cancel();
     sound.unlock();
     tilt.setEnabled(false);
@@ -318,7 +322,9 @@ export function mountBooster(container, opts = {}) {
     gsap.set(animated(), { clearProps: 'all' });
     setState('revealed');
     live.textContent = `Paquet ouvert\u00a0: tu offres un cadeau à ${name}.`;
-    title.focus({ preventScroll: true });
+    // Le focus va au titre, sauf si l'utilisateur est parti ailleurs dans la page entre-temps.
+    const active = document.activeElement;
+    if (!active || active === document.body || root.contains(active)) title.focus({ preventScroll: true });
     if (!opts.alreadyOpened && !fired) {
       fired = true;
       try {

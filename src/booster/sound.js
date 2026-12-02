@@ -32,7 +32,8 @@ export function createSound() {
       const data = noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    // iOS passe le contexte en « interrupted » après un appel ou un changement d'app.
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
   }
 
   // Bruit filtré : froissement, déchirure, carte qui se retourne.

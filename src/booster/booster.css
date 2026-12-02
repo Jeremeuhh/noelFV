@@ -48,6 +48,9 @@
 .nc-booster .nc-card__face :focus-visible {
   outline-color: var(--nc-green);
 }
+.nc-booster .nc-player__video:focus-visible {
+  outline-offset: -3px; /* le cadre parent coupe ce qui dépasse */
+}
 .nc-booster .nc-sr {
   position: absolute;
   width: 1px;
@@ -123,7 +126,8 @@
 .nc-booster__tool:hover {
   background: rgb(255 253 248 / 0.12);
 }
-.nc-booster__tool[hidden] {
+.nc-booster__tool[hidden],
+.nc-booster:not([data-state="closed"], [data-state="tearing"]) .nc-booster__gyro {
   display: none;
 }
 .nc-booster__mute {
