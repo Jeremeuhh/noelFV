@@ -213,3 +213,14 @@ code { background: #f1ece2; padding: .05rem .35rem; border-radius: 6px; font-siz
 @media (prefers-reduced-motion: reduce) {
   .present .lid, .present.opening .lid, .present.opening .box { animation: none; transition: none; }
 }
+
+/* ---------- Comptes ---------- */
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; }
+.nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+.nav a, .nav .linkish {
+  display: inline-flex; align-items: center; min-height: 44px;
+  color: #fff; font: 600 .95rem system-ui, sans-serif; text-underline-offset: 4px;
+}
+.nav a { text-decoration: none; }
+.nav a[aria-current="page"], .nav a:hover { text-decoration: underline; }
+.linkish { background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
