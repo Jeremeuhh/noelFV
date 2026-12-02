@@ -65,6 +65,20 @@ test('glisser sur la bande ouvre le paquet et révèle les deux cartes', async (
   expect(await opened(page)).toBe(1);
 });
 
+test('le glissé marche aussi de droite à gauche', async ({ page }) => {
+  await page.goto(DEMO);
+  const { y, x0, x1 } = await strip(page);
+  await page.mouse.move(x1, y);
+  await page.mouse.down();
+  await page.mouse.move(x1 - (x1 - x0) * 0.5, y, { steps: 10 });
+  // Le morceau arraché est à droite : il se soulève en tournant dans l'autre sens.
+  expect(await page.locator('.nc-pack__strip--torn').evaluate((el) => el.style.transform)).toMatch(/^rotate\(-/);
+  await page.mouse.move(x0, y, { steps: 10 });
+  await page.mouse.up();
+  await expect(booster(page)).toHaveAttribute('data-state', 'revealed', { timeout: 8000 });
+  expect(await opened(page)).toBe(1);
+});
+
 test('un glissé trop court laisse le paquet fermé', async ({ page }) => {
   await page.goto(DEMO);
   const release = await mouseTear(page, 0.35);
@@ -164,6 +178,27 @@ test('la carte vidéo s’agrandit en lecteur, avec le téléchargement', async 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await expect(play).toBeFocused();
+});
+
+test('lecteur : un glissé relâché sur le fond le laisse ouvert, un clic sur le fond le ferme', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'plein écran sur mobile : pas de fond cliquable');
+  await page.goto(`${DEMO}?opened`);
+  await page.getByRole('button', { name: 'Regarder la vidéo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ta vidéo' });
+  const panel = dialog.locator('.nc-player__panel');
+  await expect.poll(() => panel.evaluate((el) => getComputedStyle(el).transform)).toBe('none');
+
+  // Le clic d'un glissé part sur l'ancêtre commun (le dialog) : il ne doit pas fermer le lecteur.
+  const box = await panel.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(8, 8, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(450);
+  await expect(dialog).toBeVisible();
+
+  await page.mouse.click(8, 8);
+  await expect(dialog).toBeHidden();
 });
 
 test.describe('iOS', () => {
