@@ -102,7 +102,7 @@ insert into public.assignments (event_id, version, giver_id, receiver_id) values
   ('00000000-0000-4000-a000-0000000000e1', 1, '00000000-0000-4000-a000-00000000000b', '00000000-0000-4000-a000-00000000000c'),
   ('00000000-0000-4000-a000-0000000000e1', 1, '00000000-0000-4000-a000-00000000000c', '00000000-0000-4000-a000-00000000000d'),
   ('00000000-0000-4000-a000-0000000000e1', 1, '00000000-0000-4000-a000-00000000000d', '00000000-0000-4000-a000-00000000000a');
-update public.events set status = 'drawn', draw_version = 1 where id = '00000000-0000-4000-a000-0000000000e1';
+update public.events set status = 'drawn', draw_version = 1, invites_open = false where id = '00000000-0000-4000-a000-0000000000e1';
 insert into public.videos (event_id, user_id, path, size, mime) values
   ('00000000-0000-4000-a000-0000000000e1', '00000000-0000-4000-a000-00000000000b',
    '00000000-0000-4000-a000-0000000000e1/00000000-0000-4000-a000-00000000000b.mp4', 1000, 'video/mp4'),
@@ -128,7 +128,7 @@ select pg_temp.throws($$select public.join_event('NOEL-TEST-CODE-2026')$$, '4250
 select pg_temp.check((select count(*) from public.invite_preview('NOEL-AUTRE-CODE-2026')) = 1,
   'anon : invite_preview reconnaît un code valide (événement ouvert)');
 select pg_temp.check((select count(*) from public.invite_preview('NOEL-TEST-CODE-2026')) = 0,
-  'anon : invite_preview muet si l''événement est déjà tiré');
+  'anon : invite_preview muet si les inscriptions sont closes');
 select pg_temp.check((select count(*) from public.invite_preview('NOEL-MAUVAIS-CODE')) = 0,
   'anon : invite_preview muet pour un code faux');
 
@@ -201,7 +201,7 @@ select pg_temp.throws($$select public.mark_opened('00000000-0000-4000-a000-00000
   'P0002', 'Fanny : mark_opened sans cadeau refusé');
 select pg_temp.throws($$select public.join_event('NOEL-MAUVAIS-CODE')$$, '22023', 'Fanny : join_event avec un code faux refusé');
 select pg_temp.throws($$select public.join_event('NOEL-TEST-CODE-2026')$$, '22023',
-  'Fanny : join_event refusé sur un événement déjà tiré');
+  'Fanny : join_event refusé si les inscriptions sont closes');
 select pg_temp.check(
   public.join_event('NOEL-AUTRE-CODE-2026') = '00000000-0000-4000-a000-0000000000e2',
   'Fanny : join_event avec le bon code inscrit à E2');
