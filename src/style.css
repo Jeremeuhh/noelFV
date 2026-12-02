@@ -132,23 +132,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .done { border-color: #b9d4c3; }
 .backup summary, details summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 
-.gift {
-  text-align: center;
-  padding: 1.5rem 1rem;
-  border-radius: var(--radius);
-  background: #fff7f2;
-  border: 2px solid var(--red);
-  box-shadow: inset 0 6px 0 var(--gold);
-  animation: open .5s ease-out;
-}
-.gift .label { margin: .2rem 0; color: var(--muted); }
-.gift .name { font-size: clamp(2rem, 9vw, 3rem); color: var(--red); margin: .2rem 0 1rem; font-weight: 700; }
-.gift .name:focus { outline: none; }
-.gift .secret { font-style: italic; color: var(--green); margin: 1rem 0 .5rem; }
-.gift .wish { white-space: pre-wrap; background: #fff; border-radius: 10px; padding: .6rem; display: inline-block; }
-@keyframes open { from { transform: scale(.92); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .gift { animation: none; } }
-
 /* Mobile : l'action principale prend toute la largeur, au pouce. */
 .btn.primary { width: 100%; min-height: 52px; font-size: 1.05rem; }
 .more summary { color: var(--green); }
@@ -181,38 +164,6 @@ code { background: #f1ece2; padding: .05rem .35rem; border-radius: 6px; font-siz
 
 .video .frame { aspect-ratio: 16 / 9; margin: 0 0 .75rem; border-radius: 10px; overflow: hidden; background: #16241d; }
 .video iframe { width: 100%; height: 100%; border: 0; display: block; }
-
-/* Paquet cadeau */
-.present {
-  position: relative; display: block; width: min(15rem, 78%); aspect-ratio: 1 / 1.1;
-  margin: .5rem auto 0; padding: 0; border: 0; background: none; cursor: pointer; font: inherit;
-}
-.present .box, .present .lid {
-  position: absolute; border-radius: 6px;
-  background-image: linear-gradient(90deg, transparent 43%, var(--gold) 43% 57%, transparent 57%);
-}
-.present .box { left: 9%; right: 9%; top: 36%; bottom: 17%; background-color: var(--red); box-shadow: inset 0 -12px 0 rgb(0 0 0 / .12); }
-.present .lid { left: 4%; right: 4%; top: 24%; height: 15%; background-color: #c0392b; z-index: 1; transition: transform .2s; }
-.present .lid::before, .present .lid::after {
-  content: ''; position: absolute; bottom: 100%; width: 26%; height: 70%;
-  border: .55rem solid var(--gold); border-radius: 50% 50% 0 50%; box-sizing: border-box;
-}
-.present .lid::before { right: 50%; transform: rotate(-12deg); transform-origin: bottom right; }
-.present .lid::after { left: 50%; transform: scaleX(-1) rotate(-12deg); transform-origin: bottom left; }
-.present .present-label {
-  position: absolute; left: 0; right: 0; bottom: 0;
-  font: 700 1.1rem system-ui, sans-serif; color: var(--green); text-decoration: underline; text-underline-offset: 4px;
-}
-.present:hover .lid, .present:focus-visible .lid { transform: translateY(-6px) rotate(-3deg); }
-.present.opening { pointer-events: none; }
-.present.opening .box { animation: shake .3s ease-in-out 2; }
-.present.opening .lid { animation: lid-pop .8s .45s cubic-bezier(.3, 1.3, .5, 1) forwards; }
-.present.opening .present-label { opacity: 0; transition: opacity .2s; }
-@keyframes shake { 25% { transform: rotate(-4deg); } 75% { transform: rotate(4deg); } }
-@keyframes lid-pop { 40% { transform: translate(5%, -90%) rotate(-12deg); } to { transform: translate(35%, -190%) rotate(40deg); opacity: 0; } }
-@media (prefers-reduced-motion: reduce) {
-  .present .lid, .present.opening .lid, .present.opening .box { animation: none; transition: none; }
-}
 
 /* ---------- Comptes ---------- */
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; }
@@ -247,8 +198,3 @@ code { background: #f1ece2; padding: .05rem .35rem; border-radius: 6px; font-siz
 .admin-list progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--green); }
 .admin-list .pct { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 3.5rem; text-align: right; }
 
-/* ---------- Cadeau ---------- */
-.reveal { display: grid; gap: 1rem; }
-.gift .event { text-align: left; max-width: 26rem; margin: 1rem auto 0; }
-.clip { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; background: #16241d; margin: 0 0 .75rem; }
-.clip-card h2 { margin-top: 0; }

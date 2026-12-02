@@ -5,7 +5,7 @@ import { sb } from '../lib/supabase.js';
 import { h, eventInfo, fmtDate, fmtMoney, revealed } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
 import { videoFilename } from '../lib/video.js';
-import { mountBooster } from '../gift-fallback.js';
+import { mountBooster } from '../booster/booster.js';
 import poster from '../../assets/video.jpg';
 
 const SIGNED_FOR = 6 * 3600; // secondes : de quoi regarder la vidéo plusieurs fois sans recharger

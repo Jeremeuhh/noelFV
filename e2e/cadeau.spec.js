@@ -1,4 +1,4 @@
-// P3 : vidéo déposée par l'admin (TUS), page cadeau (attente, ouverture, vidéo, ouverture enregistrée).
+// P3 : vidéo déposée par l'admin (TUS), page cadeau (attente, ouverture du booster, vidéo, ouverture enregistrée).
 import { test, expect } from '@playwright/test';
 import { newRun, login, shot, db } from './support.js';
 
@@ -19,12 +19,16 @@ test.beforeAll(async ({}, testInfo) => {
 });
 test.afterAll(async () => { await run?.cleanup(); });
 
-// Aucune violation de CSP (media-src, connect-src vers Supabase) pendant le test.
-const watchCsp = (page) => {
+// Aucune violation de CSP (media-src, connect-src vers Supabase, styles posés par GSAP), aucune
+// erreur dans la console ni dans la page pendant le test.
+const watch = (page) => {
   const errors = [];
-  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) errors.push(m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' || /Content Security Policy/i.test(m.text())) errors.push(m.text()); });
+  page.on('pageerror', (e) => errors.push(e.message));
   return errors;
 };
+const booster = (page) => page.locator('.nc-booster');
+const openButton = (page) => page.getByRole('button', { name: 'Ouvrir le paquet' });
 
 test('avant le tirage : page d’attente', async ({ page }, testInfo) => {
   await login(page, bruno);
@@ -35,7 +39,7 @@ test('avant le tirage : page d’attente', async ({ page }, testInfo) => {
 });
 
 test('admin : format refusé avec l’aide HandBrake, puis vidéo envoyée en TUS', async ({ page }, testInfo) => {
-  const csp = watchCsp(page);
+  const csp = watch(page);
   await login(page, alice);
   await page.goto(`admin.html?e=${ev.id}`);
   const input = page.getByLabel('Vidéo de Bruno');
@@ -54,55 +58,65 @@ test('admin : format refusé avec l’aide HandBrake, puis vidéo envoyée en TU
   await page.screenshot({ path: shot(`${testInfo.project.name}-admin-05-videos`), fullPage: true });
 });
 
-test('ouverture : destinataire, envies, vidéo lisible et téléchargeable, ouverture enregistrée', async ({ page }, testInfo) => {
+test('ouverture du booster : destinataire, envies, vidéo lue et téléchargeable, ouverture enregistrée', async ({ page }, testInfo) => {
   // Tirage posé en base : Bruno -> Chloé -> David -> Alice -> Bruno.
   await db.from('events').update({ status: 'drawn', draw_version: 1 }).eq('id', ev.id);
   const cycle = [bruno, chloe, david, alice];
   await db.from('assignments').insert(cycle.map((g, i) => ({ event_id: ev.id, version: 1, giver_id: g.id, receiver_id: cycle[(i + 1) % 4].id })));
-  const csp = watchCsp(page);
+  const errors = watch(page);
   await login(page, bruno);
   await page.goto(`cadeau.html?e=${ev.id}`);
-  const present = page.getByRole('button', { name: 'Ouvre ton cadeau' });
-  await expect(present).toBeVisible();
+  await expect(booster(page)).toHaveAttribute('data-state', 'closed');
   await page.screenshot({ path: shot(`${testInfo.project.name}-cadeau-02-ferme`), fullPage: true });
-  await present.click();
-  await expect(page.getByRole('heading', { name: 'Chloé' })).toBeFocused();
-  await expect(page.getByText('Des chaussettes en laine')).toBeVisible();
-  await expect(page.getByText('Pulls moches obligatoires.')).toBeVisible();
-  await expect(page.getByText('25 €')).toBeVisible();
+  await openButton(page).click();
+  await expect(booster(page)).toHaveAttribute('data-state', 'revealed', { timeout: 8000 });
+  await expect(page.getByRole('heading', { name: 'Tu offres un cadeau à Chloé' })).toBeVisible();
+  await expect(page.locator('.nc-card--recipient .nc-card__title')).toBeFocused();
+  await expect(page.locator('.nc-card__wishes')).toHaveText('Des chaussettes en laine');
+  await expect(page.locator('.nc-card__msg')).toHaveText('Pulls moches obligatoires.');
+  await expect(page.locator('.nc-card__dl')).toContainText(/25\s€/);
+  await page.screenshot({ path: shot(`${testInfo.project.name}-cadeau-03-ouvert`), fullPage: true });
 
-  const video = page.locator('video.clip');
+  // Lecteur : URL signée servie par Supabase (media-src), lecture réelle, puis téléchargement.
+  await page.getByRole('button', { name: 'Regarder la vidéo' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ta vidéo' });
+  const video = dialog.locator('video');
   await expect(video).toHaveAttribute('src', /\/storage\/v1\/object\/sign\/videos\//);
   await expect(video).toHaveAttribute('poster', /video-.*\.jpg$/);
   await expect(video).toHaveAttribute('playsinline', '');
-  const play = await page.request.get(await video.getAttribute('src'));
-  expect(play.status()).toBe(200);
-  const link = page.getByRole('link', { name: 'Télécharger la vidéo' });
+  await video.evaluate((v) => { v.muted = true; return v.play(); });
+  await expect.poll(() => video.evaluate((v) => v.currentTime)).toBeGreaterThan(0);
+  expect(await video.evaluate((v) => v.error)).toBeNull();
+  const link = dialog.getByRole('link', { name: 'Télécharger' });
   await expect(link).toHaveAttribute('download', /^noel-e2e.*\.mp4$/);
   const dl = await page.request.get(await link.getAttribute('href'));
   expect(dl.status()).toBe(200);
   expect(dl.headers()['content-disposition']).toContain('attachment');
   expect((await dl.body()).length).toBe(18112);
+  await page.screenshot({ path: shot(`${testInfo.project.name}-cadeau-04-video`), fullPage: true });
 
   await expect.poll(async () => (await db.from('assignments').select('opened_at')
     .eq('event_id', ev.id).eq('giver_id', bruno.id).single()).data.opened_at).not.toBeNull();
-  await page.screenshot({ path: shot(`${testInfo.project.name}-cadeau-03-ouvert`), fullPage: true });
 
-  // Déjà ouvert : la carte s'affiche directement ; « Masquer » referme le paquet.
+  // Déjà ouvert : les cartes s'affichent d'emblée, avec « Rejouer l'ouverture ».
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Chloé' })).toBeVisible();
-  await page.getByRole('button', { name: 'Masquer' }).click();
-  await expect(page.getByRole('button', { name: 'Ouvre ton cadeau' })).toBeFocused();
-  expect(csp).toEqual([]);
+  await expect(booster(page)).toHaveAttribute('data-state', 'revealed');
+  await expect(page.getByRole('heading', { name: 'Tu offres un cadeau à Chloé' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Rejouer l’ouverture' })).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
-test('sans vidéo : message d’attente ; date d’ouverture future : patience', async ({ page }) => {
+test('sans vidéo : la carte l’annonce ; date d’ouverture future : patience', async ({ page }) => {
+  const errors = watch(page);
   await login(page, chloe);
   await page.goto(`cadeau.html?e=${ev.id}`);
-  await page.getByRole('button', { name: 'Ouvre ton cadeau' }).click();
-  await expect(page.getByRole('heading', { name: 'David' })).toBeFocused();
-  await expect(page.getByText('Ta vidéo arrive bientôt.')).toBeVisible();
-  await expect(page.getByText('Pas de liste d’envies')).toBeVisible();
+  await openButton(page).click();
+  await expect(booster(page)).toHaveAttribute('data-state', 'revealed', { timeout: 8000 });
+  await expect(page.getByRole('heading', { name: 'Tu offres un cadeau à David' })).toBeVisible();
+  await expect(page.locator('.nc-card--video')).toContainText('Ta vidéo arrive bientôt.');
+  await expect(page.getByRole('button', { name: 'Regarder la vidéo' })).toHaveCount(0);
+  await expect(page.locator('.nc-card__wishes')).toContainText('Pas d’envie précisée');
+  expect(errors).toEqual([]);
 
   await db.from('events').update({ reveal_at: '2099-12-24T17:00:00Z' }).eq('id', ev.id);
   await page.getByRole('button', { name: 'Déconnexion' }).click();
@@ -110,5 +124,5 @@ test('sans vidéo : message d’attente ; date d’ouverture future : patience',
   await login(page, david);
   await page.goto(`cadeau.html?e=${ev.id}`);
   await expect(page.getByText('Ton cadeau s’ouvrira le')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Ouvre ton cadeau' })).toHaveCount(0);
+  await expect(booster(page)).toHaveCount(0);
 });

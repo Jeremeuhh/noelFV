@@ -1,0 +1,846 @@
+/* Ouverture du cadeau (module booster). Tout est sous .nc-booster.
+   Les animations ne touchent que transform et opacity. */
+
+.nc-booster {
+  /* Valeurs reprises de src/style.css */
+  --nc-bg: #f8f3ea;
+  --nc-paper: #fffdf8;
+  --nc-ink: #1d2a24;
+  --nc-muted: #55625b;
+  --nc-green: #1f4d3a;
+  --nc-green-2: #2c6a50;
+  --nc-red: #a3262a;
+  --nc-gold: #c99a2e;
+  --nc-line: #e4dccd;
+  --nc-radius: 14px;
+  --nc-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --nc-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* Teintes dérivées pour la scène (l'or clair est celui du logo) */
+  --nc-gold-light: #e9c46a;
+  --nc-gold-pale: #f6e3a6;
+  --nc-gold-deep: #8a6514;
+  --nc-green-night: #12301f;
+  --nc-red-light: #bf3035;
+  --nc-red-deep: #7c1a1e;
+  --nc-pack-w: min(15.5rem, 64vw);
+  --nc-tooth: 8px; /* = TOOTH dans tear.js */
+  --nc-stars: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44'%3E%3Cg fill='%23e9c46a' fill-opacity='.62'%3E%3Cpath d='M11 3.5l1.9 5.6 5.6 1.9-5.6 1.9L11 18.5l-1.9-5.6L3.5 11l5.6-1.9z'/%3E%3Cpath d='M33 27.5l1.1 3.4 3.4 1.1-3.4 1.1L33 36.5l-1.1-3.4-3.4-1.1 3.4-1.1z'/%3E%3Ccircle cx='33' cy='10' r='1.3'/%3E%3Ccircle cx='10' cy='33' r='1.1'/%3E%3C/g%3E%3C/svg%3E");
+  --nc-gold-metal: linear-gradient(90deg, var(--nc-gold-deep) 0, var(--nc-gold) 22%, var(--nc-gold-pale) 48%, var(--nc-gold) 72%, var(--nc-gold-deep) 100%);
+
+  position: relative;
+  display: block;
+  font: 1rem/1.5 var(--nc-sans);
+  color: var(--nc-paper);
+}
+.nc-booster,
+.nc-booster *,
+.nc-booster *::before,
+.nc-booster *::after {
+  box-sizing: border-box;
+}
+.nc-booster:focus {
+  outline: none;
+}
+.nc-booster :focus-visible {
+  outline: 3px solid var(--nc-gold-light);
+  outline-offset: 3px;
+}
+.nc-booster .nc-card__face :focus-visible {
+  outline-color: var(--nc-green);
+}
+.nc-booster .nc-player__video:focus-visible {
+  outline-offset: -3px; /* le cadre parent coupe ce qui dépasse */
+}
+.nc-booster .nc-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Scène ---------- */
+
+.nc-booster__stage {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 35rem;
+  padding: 3.75rem clamp(0.75rem, 4vw, 2rem) 1.75rem;
+  overflow: hidden;
+  border-radius: var(--nc-radius);
+  background:
+    radial-gradient(90% 55% at 50% 30%, rgb(44 106 80 / 0.85) 0, transparent 70%),
+    linear-gradient(180deg, var(--nc-green) 0, var(--nc-green-night) 100%);
+  box-shadow: inset 0 0 0 1px rgb(233 196 106 / 0.22), 0 18px 40px -24px rgb(18 48 31 / 0.7);
+}
+.nc-booster__glow {
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  top: 0;
+  width: 34rem;
+  height: 34rem;
+  margin-left: -17rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgb(233 196 106 / 0.4) 0, rgb(233 196 106 / 0.1) 36%, transparent 64%);
+  opacity: 0.35;
+  pointer-events: none;
+}
+.nc-booster__scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+/* Outils : son, gyroscope (iOS) */
+.nc-booster__tools {
+  position: absolute;
+  z-index: 6;
+  top: 0.65rem;
+  right: 0.65rem;
+  display: flex;
+  gap: 0.4rem;
+}
+.nc-booster__tool {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border: 1.5px solid rgb(255 253 248 / 0.45);
+  border-radius: 999px;
+  background: rgb(18 48 31 / 0.4);
+  color: var(--nc-paper);
+  font: 600 0.85rem/1 var(--nc-sans);
+  cursor: pointer;
+}
+.nc-booster__tool:hover {
+  background: rgb(255 253 248 / 0.12);
+}
+.nc-booster__tool[hidden],
+.nc-booster:not([data-state="closed"], [data-state="tearing"]) .nc-booster__gyro {
+  display: none;
+}
+.nc-booster__mute {
+  width: 44px;
+  padding: 0;
+}
+.nc-booster__mute svg {
+  width: 22px;
+  height: 22px;
+}
+.nc-booster__mute .nc-i-off,
+.nc-booster__mute[aria-pressed="true"] .nc-i-on {
+  display: none;
+}
+.nc-booster__mute[aria-pressed="true"] .nc-i-off {
+  display: block;
+}
+
+/* ---------- Paquet ---------- */
+
+.nc-pack {
+  position: relative;
+  z-index: 2;
+  width: var(--nc-pack-w);
+  aspect-ratio: 5 / 8;
+  perspective: 62rem;
+}
+.nc-booster[data-state="opening"] .nc-pack {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+}
+.nc-booster[data-state="revealed"] .nc-pack {
+  display: none;
+}
+.nc-pack__shadow {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: -6%;
+  height: 11%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.5), transparent);
+}
+.nc-pack__tilt {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+
+/* Corps : papier rouge à étoiles dorées, ruban, nœud, étiquette. Contour dentelé posé en JS. */
+.nc-pack__body {
+  position: absolute;
+  z-index: 1;
+  top: calc(15% - var(--nc-tooth));
+  right: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+  background:
+    var(--nc-stars) 0 0 / 44px 44px,
+    radial-gradient(120% 70% at 28% 18%, var(--nc-red-light) 0, transparent 60%),
+    linear-gradient(172deg, var(--nc-red) 0, var(--nc-red) 55%, var(--nc-red-deep) 100%);
+}
+.nc-pack__ribbon {
+  position: absolute;
+  background: var(--nc-gold-metal);
+}
+.nc-pack__ribbon--v {
+  top: 0;
+  bottom: 0;
+  left: 43%;
+  width: 14%;
+}
+.nc-pack__ribbon--h {
+  left: 0;
+  right: 0;
+  top: 56%;
+  height: 9%;
+  background: linear-gradient(180deg, var(--nc-gold-deep) 0, var(--nc-gold) 22%, var(--nc-gold-pale) 48%, var(--nc-gold) 72%, var(--nc-gold-deep) 100%);
+}
+.nc-pack__bow {
+  position: absolute;
+  left: 20%;
+  top: 45.5%;
+  width: 60%;
+  overflow: visible;
+  filter: drop-shadow(0 3px 2px rgb(60 10 12 / 0.35));
+}
+.nc-pack__tag {
+  position: absolute;
+  left: 52%;
+  top: 72%;
+  width: 42%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.4rem 0.45rem 0.45rem 1.05rem;
+  transform: rotate(-9deg);
+  transform-origin: 0 50%;
+  background: var(--nc-paper);
+  color: var(--nc-ink);
+  clip-path: polygon(16% 0, 100% 0, 100% 100%, 16% 100%, 0 50%);
+}
+.nc-pack__tag::before {
+  content: "";
+  position: absolute;
+  left: 8%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--nc-red-deep);
+}
+.nc-pack__tag-to {
+  font: italic 600 1rem/1.1 var(--nc-serif);
+  color: var(--nc-red);
+}
+.nc-pack__tag-event {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font: 0.68rem/1.25 var(--nc-sans);
+  color: var(--nc-muted);
+}
+.nc-pack__tag-event:empty {
+  display: none;
+}
+.nc-pack__crimp {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7%;
+  background:
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.16) 0 1.5px, transparent 1.5px 4.5px),
+    linear-gradient(180deg, var(--nc-gold-deep) 0, var(--nc-gold) 30%, var(--nc-gold-pale) 62%, var(--nc-gold) 100%);
+}
+
+/* Reflets : des calques surdimensionnés que tilt.js fait glisser (transform seulement). */
+.nc-pack__foil,
+.nc-pack__sheen,
+.nc-pack__glare {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.nc-pack__foil > i,
+.nc-pack__sheen > i,
+.nc-pack__glare > i {
+  position: absolute;
+  inset: -50%;
+  will-change: transform;
+}
+/* Dorure holographique : l'arc-en-ciel teinte seulement les étoiles imprimées. */
+.nc-pack__foil {
+  mix-blend-mode: color;
+  opacity: 0.9;
+  -webkit-mask: var(--nc-stars) 0 0 / 44px 44px;
+  mask: var(--nc-stars) 0 0 / 44px 44px;
+}
+.nc-pack__foil > i {
+  background: repeating-linear-gradient(125deg, #ff7a96 0%, #ffcf70 5%, #fbf28c 10%, #84f2b8 15%, #74d6ff 20%, #b796ff 25%, #ff7a96 30%);
+}
+.nc-pack__sheen {
+  mix-blend-mode: soft-light;
+}
+.nc-pack__sheen > i {
+  background:
+    repeating-linear-gradient(110deg, transparent 0 14%, rgb(255 255 255 / 0.6) 19%, transparent 24% 40%),
+    repeating-linear-gradient(125deg, rgb(255 122 150 / 0.3) 0%, rgb(255 207 112 / 0.3) 8%, rgb(132 242 184 / 0.3) 16%, rgb(116 214 255 / 0.3) 24%, rgb(183 150 255 / 0.3) 32%, rgb(255 122 150 / 0.3) 40%);
+}
+.nc-pack__glare {
+  mix-blend-mode: overlay;
+}
+.nc-pack__glare > i {
+  background: radial-gradient(circle at 50% 50%, rgb(255 255 255 / 0.85) 0, rgb(255 255 255 / 0.2) 14%, transparent 30%);
+}
+
+/* Bande du haut : sertissage doré, pointillés à suivre, bord dentelé. Deux morceaux : arraché et restant. */
+.nc-pack__lid {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 15%;
+}
+.nc-pack__strip {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, rgb(255 253 248 / 0.92) 0 6px, transparent 6px 11px) left bottom 11px / 100% 2px no-repeat,
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.16) 0 1.5px, transparent 1.5px 4.5px) top / 100% 46% no-repeat,
+    linear-gradient(180deg, var(--nc-gold-pale) 0, var(--nc-gold) 28%, var(--nc-gold-deep) 46%, transparent 46%),
+    linear-gradient(172deg, var(--nc-red-light) 0, var(--nc-red) 100%);
+}
+.nc-pack__gap {
+  position: absolute;
+  z-index: 2;
+  left: -4%;
+  right: -4%;
+  top: calc(15% - 20px);
+  height: 28px;
+  opacity: 0;
+  background: radial-gradient(50% 50% at 50% 50%, #fff7d6 0, rgb(233 196 106 / 0.75) 45%, transparent 75%);
+  pointer-events: none;
+}
+.nc-pack__tearline {
+  position: absolute;
+  z-index: 4;
+  left: 0;
+  right: 0;
+  top: calc(15% - 7px);
+  height: 3px;
+  border-radius: 2px;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, rgb(255 247 214 / 0.3), #fff7d6 40%, #fff);
+  box-shadow: 0 0 10px 2px rgb(233 196 106 / 0.8);
+  pointer-events: none;
+}
+.nc-pack__spark {
+  position: absolute;
+  z-index: 4;
+  left: -10px;
+  top: calc(15% - 15px);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, #fff 0 22%, rgb(255 236 170 / 0.9) 40%, transparent 70%);
+  pointer-events: none;
+}
+/* Indice : un point lumineux parcourt les pointillés tant que rien ne se passe. */
+.nc-pack__ghost {
+  position: absolute;
+  z-index: 4;
+  left: 5%;
+  top: calc(15% - 26px);
+  width: 36px;
+  height: 36px;
+  margin-left: -18px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(circle, rgb(255 253 248 / 0.95) 0 20%, rgb(255 253 248 / 0.35) 34%, transparent 62%);
+  pointer-events: none;
+}
+.nc-booster[data-state="closed"] .nc-pack__ghost {
+  animation: nc-ghost 2.8s 1.2s ease-in-out infinite;
+}
+@keyframes nc-ghost {
+  0% { transform: translateX(0); opacity: 0; }
+  12% { opacity: 1; }
+  70% { transform: translateX(calc(var(--nc-pack-w) * 0.9)); opacity: 1; }
+  85%, 100% { transform: translateX(calc(var(--nc-pack-w) * 0.9)); opacity: 0; }
+}
+
+/* Zone de glissé, plus large que la bande pour le pouce. */
+.nc-pack__tearzone {
+  position: absolute;
+  z-index: 5;
+  left: -14%;
+  right: -14%;
+  top: -8%;
+  height: calc(23% + 28px);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.nc-booster[data-state="tearing"] .nc-pack__tearzone {
+  cursor: grabbing;
+}
+.nc-booster[data-state="opening"] .nc-pack__tearzone {
+  pointer-events: none;
+}
+
+/* ---------- Consigne et boutons ---------- */
+
+.nc-booster__controls {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  max-width: 22rem;
+  margin-top: 2.6rem;
+  text-align: center;
+}
+.nc-booster__hint {
+  margin: 0;
+  font-size: 0.95rem;
+  color: rgb(255 253 248 / 0.9);
+}
+.nc-booster__hint-touch {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .nc-booster__hint-touch {
+    display: inline;
+  }
+  .nc-booster__hint-mouse {
+    display: none;
+  }
+}
+.nc-booster__after {
+  display: none;
+  justify-content: center;
+  margin-top: 1.75rem;
+}
+.nc-booster[data-state="opening"] .nc-booster__controls,
+.nc-booster[data-state="revealed"] .nc-booster__controls {
+  display: none;
+}
+.nc-booster[data-state="revealed"] .nc-booster__after {
+  display: flex;
+}
+
+.nc-booster .nc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0.55rem 1.4rem;
+  border: 1.5px solid var(--nc-gold-light);
+  border-radius: 999px;
+  background: var(--nc-gold-light);
+  color: var(--nc-ink);
+  font: 600 1rem/1.2 var(--nc-sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.nc-booster .nc-btn:hover {
+  background: var(--nc-gold-pale);
+}
+.nc-booster .nc-btn--ghost {
+  border-color: rgb(255 253 248 / 0.6);
+  background: transparent;
+  color: var(--nc-paper);
+}
+.nc-booster .nc-btn--ghost:hover {
+  background: rgb(255 253 248 / 0.1);
+}
+.nc-booster .nc-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.nc-booster .nc-btn[hidden] {
+  display: none;
+}
+
+/* ---------- Cartes ---------- */
+
+.nc-booster__cards {
+  position: relative;
+  z-index: 1;
+  display: none;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14.5rem), 1fr));
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 40rem;
+}
+.nc-booster[data-state="opening"] .nc-booster__cards,
+.nc-booster[data-state="revealed"] .nc-booster__cards {
+  display: grid;
+}
+.nc-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  perspective: 75rem;
+}
+.nc-card__inner {
+  display: grid;
+  transform-style: preserve-3d;
+}
+/* Hauteur minimale d'une carte à jouer (63 x 88), plus haute si le texte l'exige.
+   Un padding en % suit la largeur de la cellule ; aspect-ratio, lui, gonfle la grille. */
+.nc-card__inner::before {
+  content: "";
+  grid-area: 1 / 1;
+  padding-top: calc(88 / 63 * 100%);
+}
+.nc-card__face,
+.nc-card__back {
+  grid-area: 1 / 1;
+  align-self: stretch;
+  border-radius: 18px;
+  -webkit-backface-visibility: hidden;
+  backface-visibility: hidden;
+  box-shadow: 0 24px 40px -24px rgb(0 0 0 / 0.75);
+}
+.nc-card__back {
+  display: grid;
+  place-items: center;
+  transform: rotateY(180deg);
+  background:
+    radial-gradient(circle at 50% 46%, rgb(233 196 106 / 0.28), transparent 52%),
+    repeating-linear-gradient(45deg, rgb(233 196 106 / 0.16) 0 1px, transparent 1px 13px),
+    repeating-linear-gradient(-45deg, rgb(233 196 106 / 0.16) 0 1px, transparent 1px 13px),
+    var(--nc-green);
+  box-shadow:
+    inset 0 0 0 1.5px rgb(246 227 166 / 0.55),
+    inset 0 0 0 7px var(--nc-green),
+    inset 0 0 0 8.5px var(--nc-gold),
+    0 24px 40px -24px rgb(0 0 0 / 0.75);
+}
+.nc-card__back svg {
+  width: 48%;
+}
+.nc-card__face {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 1.75rem 1.4rem 1.5rem;
+  background: var(--nc-paper);
+  color: var(--nc-ink);
+  box-shadow:
+    inset 0 0 0 7px var(--nc-paper),
+    inset 0 0 0 8px var(--nc-gold),
+    0 24px 40px -24px rgb(0 0 0 / 0.75);
+}
+/* Deux étoiles en coin, comme les index d'une carte à jouer. */
+.nc-card__face::before,
+.nc-card__face::after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  background: var(--nc-red);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.nc-card__face::before {
+  top: 14px;
+  left: 14px;
+}
+.nc-card__face::after {
+  right: 14px;
+  bottom: 14px;
+}
+.nc-card__gloss {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.nc-card__shine {
+  position: absolute;
+  inset: 0;
+  transform: translateX(-120%);
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.8) 50%, transparent 65%);
+  pointer-events: none;
+}
+
+.nc-booster .nc-card__title {
+  display: block;
+  margin: 0;
+  text-align: center;
+  font: 400 1rem/1.1 var(--nc-serif);
+  color: var(--nc-green);
+}
+.nc-booster .nc-card__title:focus {
+  outline: none;
+}
+.nc-card__lead {
+  display: block;
+  font: 1rem/1.4 var(--nc-sans);
+  color: var(--nc-muted);
+}
+.nc-card__name {
+  display: block;
+  margin-top: 0.3rem;
+  font: 700 clamp(2rem, 9vw, 2.6rem)/1.05 var(--nc-serif);
+  color: var(--nc-red);
+  overflow-wrap: anywhere;
+}
+.nc-card__name::after {
+  content: "";
+  display: block;
+  width: 3rem;
+  height: 2px;
+  margin: 0.75rem auto 0;
+  background: var(--nc-gold);
+}
+.nc-booster .nc-card__h3 {
+  display: block;
+  margin: 0 0 0.3rem;
+  font: 600 1.05rem/1.3 var(--nc-serif);
+  color: var(--nc-green);
+}
+.nc-card__wishes {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.nc-card__wishes.is-empty {
+  font-style: italic;
+  color: var(--nc-muted);
+}
+.nc-card__dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.2rem 0.8rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.92rem;
+}
+.nc-card__dl dt {
+  color: var(--nc-muted);
+}
+.nc-card__dl dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.nc-card__msg {
+  margin: 0.75rem 0 0;
+  padding-left: 0.7rem;
+  border-left: 3px solid var(--nc-gold);
+  font-size: 0.92rem;
+  font-style: italic;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Carte vidéo */
+.nc-booster .nc-card__title--video {
+  font: 600 1.6rem/1.15 var(--nc-serif);
+}
+.nc-card__play {
+  position: relative;
+  display: block;
+  flex: 1;
+  min-height: 12rem;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle at 50% 42%, rgb(233 196 106 / 0.3), transparent 60%),
+    var(--nc-green-night);
+  color: var(--nc-paper);
+  font: inherit;
+  cursor: pointer;
+}
+.nc-card__play::after {
+  content: "";
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(transparent, rgb(18 48 31 / 0.9));
+}
+.nc-card__poster,
+.nc-card__poster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.nc-card__poster img {
+  display: block;
+  object-fit: cover;
+}
+.nc-card__badge {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  top: 42%;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border-radius: 50%;
+  background: var(--nc-red);
+  color: var(--nc-paper);
+  box-shadow: 0 0 0 4px rgb(255 253 248 / 0.9), 0 8px 18px -6px rgb(0 0 0 / 0.6);
+  transition: transform 0.2s;
+}
+.nc-card__badge svg {
+  width: 30px;
+  height: 30px;
+}
+.nc-card__play:hover .nc-card__badge {
+  transform: scale(1.07);
+}
+.nc-card__play-label {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  right: 0;
+  bottom: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+.nc-card__note,
+.nc-card__soon {
+  margin: 0;
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--nc-muted);
+}
+.nc-card__soon {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  border: 1.5px dashed var(--nc-line);
+  border-radius: 10px;
+  font: italic 1.05rem/1.4 var(--nc-serif);
+}
+
+/* ---------- Lecteur ---------- */
+
+.nc-booster .nc-player {
+  width: min(56rem, 100vw - 1.5rem);
+  max-width: none;
+  max-height: calc(100dvh - 1.5rem);
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: var(--nc-paper);
+}
+.nc-booster .nc-player::backdrop {
+  background: rgb(12 30 22 / 0.86);
+}
+.nc-booster .nc-player[open]::backdrop {
+  animation: nc-fade 0.3s ease-out;
+}
+@keyframes nc-fade {
+  from { opacity: 0; }
+}
+.nc-player__panel {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem;
+  border-radius: var(--nc-radius);
+  background: var(--nc-green-night);
+  box-shadow: inset 0 0 0 1px rgb(233 196 106 / 0.25), 0 30px 60px -20px rgb(0 0 0 / 0.7);
+}
+.nc-player__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.nc-booster .nc-player__title {
+  display: block;
+  margin: 0;
+  font: 600 1.35rem/1.2 var(--nc-serif);
+  color: var(--nc-paper);
+}
+.nc-player__frame {
+  overflow: hidden;
+  border-radius: 10px;
+  background: #000;
+}
+.nc-player__video {
+  display: block;
+  width: 100%;
+  max-height: calc(100dvh - 13rem);
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+.nc-player__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.nc-player__status {
+  min-height: 1.4em;
+  margin: 0;
+  font-size: 0.9rem;
+  color: rgb(255 253 248 / 0.88);
+}
+@media (max-width: 40rem) {
+  .nc-booster .nc-player {
+    width: 100vw;
+    max-height: 100dvh;
+    margin: auto 0;
+  }
+  .nc-player__panel {
+    padding: 0.9rem 0.75rem calc(0.9rem + env(safe-area-inset-bottom));
+    border-radius: 0;
+  }
+  .nc-player__actions .nc-btn {
+    flex: 1;
+  }
+}
+
+.nc-booster__confetti {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nc-booster[data-state] .nc-pack__ghost {
+    animation: none;
+  }
+  .nc-booster .nc-btn,
+  .nc-card__badge {
+    transition: none;
+  }
+  .nc-booster .nc-player[open]::backdrop {
+    animation: none;
+  }
+}
