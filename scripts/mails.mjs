@@ -27,7 +27,7 @@ if (cmd === 'build') {
     'tirage-fait': renderDrawnMail({ name: 'Camille', title: 'Noël 2026 chez Mamie', when: 'Tu pourras l’ouvrir à partir du jeudi 24 décembre 2026 à 19:00.', link: `${SITE}cadeau.html?e=6f1c2b8e-4a3d-4e9b-9c21-7d5e8f0a1b2c` }).html,
     'calendrier-case': renderAdventMail({ name: 'Camille', title: 'Noël 2026 chez Mamie', caseTitle: 'une chanson de Noël', unlockAt: '2026-12-06T06:00:00Z', link: `${SITE}cadeau.html?e=6f1c2b8e-4a3d-4e9b-9c21-7d5e8f0a1b2c` }).html,
   };
-  if (auth.confirmation !== readFileSync(new URL('confirmation.html', TEMPLATES), 'utf8')) console.warn('Attention : modèles Auth pas à jour, lance `node scripts/mails.mjs build`.');
+  if (auth.confirmation !== readFileSync(new URL('confirmation.html', TEMPLATES), 'utf8').replace(/\r\n/g, '\n')) console.warn('Attention : modèles Auth pas à jour, lance `node scripts/mails.mjs build`.');
   mkdirSync(outDir, { recursive: true });
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch({ headless: true });

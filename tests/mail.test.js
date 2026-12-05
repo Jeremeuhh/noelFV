@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { authTemplates, renderDrawnMail, renderAdventMail, AUTH_LINKS, ASSETS } from '../supabase/functions/_shared/mail.ts';
 
-const read = (f) => readFileSync(new URL(`../supabase/templates/${f}`, import.meta.url), 'utf8');
+// Fins de ligne normalisées : un checkout Windows (autocrlf) peut les passer en CRLF.
+const read = (f) => readFileSync(new URL(`../supabase/templates/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const files = { confirmation: read('confirmation.html'), recovery: read('recovery.html') };
 const count = (s, sub) => s.split(sub).length - 1;
 
