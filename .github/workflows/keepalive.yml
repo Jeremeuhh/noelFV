@@ -1,0 +1,25 @@
+name: Garder la base éveillée
+# Un projet Supabase Free se met en pause après 7 jours sans activité : plus personne ne pourrait
+# alors ouvrir son cadeau. Une requête légère par jour l'en empêche : la RPC publique
+# invite_preview avec un code bidon (réponse vide), avec la clé publique seulement.
+# Si la base est déjà en pause, le run échoue et GitHub prévient par mail.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Requête légère à la base
+        env:
+          URL: ${{ vars.VITE_SUPABASE_URL }}
+          KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --retry 3 --retry-delay 20 \
+            -X POST "$URL/rest/v1/rpc/invite_preview" \
+            -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"p_code":"keepalive"}')
+          echo "Réponse de la base : $code"
+          test "$code" = 200
