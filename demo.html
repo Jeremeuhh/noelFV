@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Vitrine · Noël canadien</title>
+  <script type="module" src="/src/demo/demo.js"></script>
+</head>
+<body>
+  <a class="skip" href="#app">Aller au contenu</a>
+  <header class="top">
+    <a class="brand" href="./" aria-label="Noël canadien, accueil">
+      <svg aria-hidden="true" viewBox="0 0 32 32" width="28" height="28"><rect x="4" y="12" width="24" height="17" rx="2" fill="#a3262a"/><rect x="2" y="8" width="28" height="6" rx="2" fill="#c0392b"/><rect x="14" y="8" width="4" height="21" fill="#e9c46a"/><path d="M16 8c-3-6-9-4-6 0m6 0c3-6 9-4 6 0" fill="none" stroke="#e9c46a" stroke-width="2"/></svg>
+      <span>Noël canadien</span>
+    </a>
+  </header>
+  <main id="app" tabindex="-1" class="demo">
+    <p class="kicker">Vitrine</p>
+    <h1 id="titre">Tout le site, en démonstration</h1>
+    <p class="lead">Chaque écran du Noël canadien, avec des personnes et des photos inventées. Rien n’est enregistré : tu peux tout essayer, et rejouer chaque animation autant que tu veux.</p>
+
+    <nav class="card demo-toc" aria-labelledby="toc-title">
+      <h2 id="toc-title">Sommaire</h2>
+      <ol>
+        <li><a href="#decor">Le décor animé</a></li>
+        <li><a href="#calendrier">Le calendrier de l’Avent</a></li>
+        <li><a href="#cadeau">Le grand cadeau</a></li>
+        <li><a href="#emails">Les emails</a></li>
+        <li><a href="#organiser">Organiser et les pages connectées</a></li>
+        <li><a href="#pages">Les vraies pages publiques</a></li>
+      </ol>
+    </nav>
+
+    <section class="demo-section" id="decor" aria-labelledby="decor-title">
+      <h2 id="decor-title">Le décor animé</h2>
+      <p>En haut de chaque page, la guirlande clignote, la neige tombe et le traîneau du Père Noël traverse le ciel de temps en temps. Touche un bouton : il lance quelques étincelles dorées. Sur la page Organiser, le décor reste sobre pour que tout soit lisible.</p>
+      <div class="demo-scene" data-demo="scene"></div>
+      <p class="demo-actions"><button type="button" class="btn small" data-demo="decor-replay">Rejouer</button></p>
+    </section>
+
+    <section class="demo-section" id="calendrier" aria-labelledby="cal-title">
+      <h2 id="cal-title">Le calendrier de l’Avent</h2>
+      <p>Chaque participant voit une grille de paquets, un par date. Un paquet au cadenas attend sa date, « À ouvrir » s’ouvre avec une animation, et une case déjà ouverte se revoit à volonté. Touche un paquet pour essayer.</p>
+      <ul class="demo-legend">
+        <li><b>Fermée</b> : cadenas et heure d’ouverture.</li>
+        <li><b>À ouvrir</b> : le paquet s’ouvre la première fois.</li>
+        <li><b>Ouverte</b> : le nombre de souvenirs à revoir.</li>
+      </ul>
+      <div class="adv-mount" data-demo="calendar"></div>
+      <p class="demo-actions">
+        <button type="button" class="btn small" data-demo="cal-open">Ouvrir la case du jour</button>
+        <button type="button" class="btn small" data-demo="cal-replay">Rejouer</button>
+      </p>
+
+      <h3>La galerie d’une case</h3>
+      <p>Une fois la case ouverte, ses photos et vidéos s’affichent en vignettes. Touche une vignette pour l’ouvrir en grand.</p>
+      <p class="demo-actions"><button type="button" class="btn small" data-demo="cal-gallery">Voir la galerie d’une case ouverte</button></p>
+
+      <h3>Une photo en grand, le lecteur vidéo</h3>
+      <p>En grand, on passe d’un souvenir à l’autre en glissant le doigt ou avec les flèches, et on peut le télécharger. Les vidéos se lisent dans le lecteur du site.</p>
+      <p class="demo-actions">
+        <button type="button" class="btn small" data-demo="viewer-photo">Voir une photo en grand</button>
+        <button type="button" class="btn small" data-demo="viewer-video">Lancer le lecteur vidéo</button>
+      </p>
+    </section>
+
+    <section class="demo-section" id="cadeau" aria-labelledby="gift-title">
+      <h2 id="gift-title">Le grand cadeau</h2>
+      <p>Le jour venu, chaque participant découvre à qui il offre un cadeau : il déchire le paquet du bout du doigt (ou à la souris), puis les cartes se retournent avec le prénom, ses envies et les détails de la soirée. Ici, la personne tirée au sort est inventée.</p>
+      <div class="stage" data-demo="booster"></div>
+      <p class="demo-actions"><button type="button" class="btn small" data-demo="booster-replay">Rejouer</button></p>
+    </section>
+
+    <section class="demo-section" id="emails" aria-labelledby="mail-title">
+      <h2 id="mail-title">Les emails</h2>
+      <p>Le site envoie quatre emails. Les voici avec des valeurs d’exemple ; leurs boutons ne mènent nulle part. Dans une messagerie réglée en sombre, ils passent en couleurs de nuit.</p>
+      <p class="demo-actions"><button type="button" class="btn small" data-demo="mail-scheme" aria-pressed="false">Voir en sombre</button></p>
+      <div class="demo-mails" data-demo="mails"></div>
+    </section>
+
+    <section class="demo-section" id="organiser" aria-labelledby="org-title">
+      <h2 id="org-title">Organiser et les pages connectées</h2>
+      <p>Ces pages demandent un compte. Voici des captures, avec des données inventées, et ce que chacune permet de faire.</p>
+      <div class="demo-shots" data-demo="shots"></div>
+    </section>
+
+    <section class="demo-section" id="pages" aria-labelledby="pages-title">
+      <h2 id="pages-title">Les vraies pages publiques</h2>
+      <p>Celles-ci ne demandent pas de compte : elles s’ouvrent dans le vrai site.</p>
+      <ul class="list demo-links">
+        <li><a href="./">L’accueil</a> : ce qu’est le Noël canadien, et l’accès à ses Noëls une fois connecté.</li>
+        <li><a href="inscription.html">L’inscription</a> : créer son compte, avec le lien d’invitation envoyé par l’organisateur.</li>
+        <li><a href="connexion.html">La connexion</a> : email et mot de passe, ou lien pour en choisir un nouveau.</li>
+      </ul>
+    </section>
+  </main>
+  <footer class="foot">
+    <p>Vitrine avec des données inventées : rien n’est envoyé ni enregistré.</p>
+  </footer>
+</body>
+</html>
