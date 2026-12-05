@@ -2,8 +2,10 @@ import '../style.css';
 import { GROUP } from '../config.js';
 import { sb } from './supabase.js';
 import { h } from './dom.js';
+import { decorate } from '../decor/decor.js';
 
 const app = document.getElementById('app');
+decorate(); // avant toute attente réseau : le décor est là dès le premier rendu
 const PAGES = ['index.html', 'inscription.html', 'connexion.html', 'confirmation.html', 'mot-de-passe.html', 'profil.html', 'admin.html', 'cadeau.html'];
 const here = () => location.pathname.split('/').pop() || 'index.html';
 
