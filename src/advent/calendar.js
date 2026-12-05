@@ -7,7 +7,7 @@ import './advent.css';
 import { sb } from '../lib/supabase.js';
 import { h } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
-import { dayLabel, whenLabel } from '../lib/paris.js';
+import { dayLabel, hourLabel, whenLabel } from '../lib/paris.js';
 import { mediaFilename } from '../lib/media.js';
 import { giftFor, giftSvg } from '../decor/gifts.js';
 import { playOpening } from './opening.js';
@@ -79,7 +79,7 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
       const day = dayLabel(it.unlock_at);
       const n = it.media?.length ?? 0; // case fermée : media est null
       const hint = {
-        locked: `S’ouvre le ${whenLabel(it.unlock_at)}`,
+        locked: `S’ouvre à ${hourLabel(it.unlock_at)}`, // la date est juste au-dessus
         empty: 'Bientôt rempli',
         ready: 'À ouvrir',
         opened: n > 1 ? `${n} souvenirs` : '1 souvenir',

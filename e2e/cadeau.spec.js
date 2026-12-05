@@ -146,12 +146,13 @@ test('participant : case fermée illisible, case du jour ouverte, galerie, visio
   await expect(page.locator('.adv-cell--locked')).toHaveCount(1);
   await snap(page, `${testInfo.project.name}-cadeau-02-calendrier`);
   await page.locator('.adv-cell--locked').click();
-  await expect(page.getByText(/Patience : cette case s’ouvre le \S+ 24 décembre à 18 h 30\./)).toBeVisible();
+  await expect(page.getByText(/Patience : cette case s’ouvre le \S+ 24 décembre à 18\sh\s30\./)).toBeVisible();
 
   // Ouverture : animation, puis la galerie (vidéo d'abord, photo ensuite).
   await page.locator('.adv-cell--ready').click();
   const stage = page.locator('dialog.adv-stage');
   await expect(stage.locator('.adv-opening')).toBeVisible();
+  await page.waitForTimeout(700); // le paquet est arrivé, avant l'éclat
   await page.screenshot({ path: shot(`${testInfo.project.name}-cadeau-03-ouverture`) });
   await expect(stage.getByRole('heading', { name: 'Le sapin de mamie' })).toBeVisible({ timeout: 10_000 });
   await expect(stage.locator('.adv-thumb')).toHaveCount(2);

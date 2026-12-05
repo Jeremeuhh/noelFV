@@ -141,11 +141,15 @@
   margin: 0 0 var(--s4);
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 46%), 14rem));
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 14rem));
   justify-content: center;
   gap: var(--s3);
 }
-.adv-gallery--one { grid-template-columns: minmax(0, 26rem); }
+/* Sur téléphone, deux colonnes : auto-fit compterait les pistes à leur taille max (14rem), donc une seule. */
+@media (max-width: 40rem) {
+  .adv-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.adv-gallery.adv-gallery--one { grid-template-columns: minmax(0, 26rem); }
 .adv-thumb {
   position: relative;
   display: block;

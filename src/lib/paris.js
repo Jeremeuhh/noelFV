@@ -42,7 +42,7 @@ export const dayLabel = (iso) => dayFmt.format(new Date(iso));
 export function hourLabel(iso) {
   const { time } = isoToParis(iso);
   const [hh, mm] = time.split(':');
-  return `${+hh} h${mm === '00' ? '' : ` ${mm}`}`;
+  return `${+hh} h${mm === '00' ? '' : ` ${mm}`}`; // espaces insécables : « 8 h 30 » ne se coupe pas
 }
 
 // « samedi 12 décembre à 8 h » : pour les phrases complètes.

@@ -33,7 +33,7 @@ test('UTC -> champs de formulaire en heure de Paris, aller-retour', () => {
 
 test('étiquettes françaises', () => {
   assert.equal(dayLabel('2026-12-12T07:00:00Z'), '12 déc.');
-  assert.equal(hourLabel('2026-12-12T07:00:00Z'), '8 h');
-  assert.equal(hourLabel('2026-12-12T07:30:00Z'), '8 h 30');
-  assert.equal(whenLabel('2026-12-12T07:00:00Z'), 'samedi 12 décembre à 8 h');
+  assert.equal(hourLabel('2026-12-12T07:00:00Z'), '8 h');
+  assert.equal(hourLabel('2026-12-12T07:30:00Z'), '8 h 30');
+  assert.equal(whenLabel('2026-12-12T07:00:00Z'), 'samedi 12 décembre à 8 h');
 });
