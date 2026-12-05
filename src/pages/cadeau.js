@@ -6,6 +6,7 @@ import { h, eventInfo, fmtDate, fmtMoney, revealed } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
 import { videoFilename } from '../lib/video.js';
 import { mountBooster } from '../booster/booster.js';
+import { scene } from '../decor/art.js';
 import poster from '../../assets/video.jpg';
 
 const SIGNED_FOR = 6 * 3600; // secondes : de quoi regarder la vidéo plusieurs fois sans recharger
@@ -26,15 +27,15 @@ else await show(row.events, row.approved);
 async function show(ev, approved) {
   const title = h('p', { class: 'lead' }, ev.title);
   if (!approved) {
-    return render('Ton cadeau', title, h('p', { class: 'card' }, 'Ton inscription attend la validation de l’organisateur.'), back);
+    return render('Ton cadeau', title, scene('attente'), h('p', { class: 'card' }, 'Ton inscription attend la validation de l’organisateur.'), back);
   }
   if (ev.status !== 'drawn') {
-    return render('Patience…', title, h('section', { class: 'card' },
+    return render('Patience…', title, scene('attente'), h('section', { class: 'card' },
       h('p', {}, 'Le tirage n’est pas encore fait. Tu pourras ouvrir ton cadeau dès qu’il le sera.'),
       eventInfo(ev), h('a', { class: 'btn', href: 'profil.html' }, 'Noter mes envies')));
   }
   if (!revealed(ev)) {
-    return render('Patience…', title, h('section', { class: 'card' },
+    return render('Patience…', title, scene('attente'), h('section', { class: 'card' },
       h('p', {}, `Le tirage est fait. Ton cadeau s’ouvrira le ${fmtDate(ev.reveal_at)}.`), eventInfo(ev)));
   }
 

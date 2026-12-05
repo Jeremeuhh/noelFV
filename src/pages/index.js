@@ -4,6 +4,7 @@ import { sb, landing } from '../lib/supabase.js';
 import { h, status, say, busy, field, fmtDate, eventInfo, revealed } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
 import { readInvite, normalizeInvite } from '../lib/invite.js';
+import { scene, artEl, emptyArt } from '../decor/art.js';
 
 // Un lien d'invitation partagé vers l'accueil mène à l'inscription.
 const invite = readInvite(landing.hash);
@@ -15,13 +16,15 @@ else await mine();
 
 function welcome() {
   render(`Le Noël canadien des ${GROUP}`,
+    scene('accueil'),
     h('p', { class: 'lead' }, 'Chacun tire au sort quelqu’un et lui offre un cadeau. Personne ne voit le tirage des autres, pas même celui qui l’organise.'),
+    h('a', { class: 'btn primary', href: 'connexion.html' }, 'Me connecter'),
+    h('p', { class: 'muted' }, 'Pas encore de compte ? Ouvre le lien d’invitation reçu de l’organisateur.'),
     h('ol', { class: 'steps' },
       h('li', {}, h('strong', {}, 'Tu crées ton compte'), ' avec le lien d’invitation envoyé par l’organisateur.'),
       h('li', {}, h('strong', {}, 'Tu notes tes envies'), ' pour aider la personne qui te tirera.'),
-      h('li', {}, h('strong', {}, 'Le jour du tirage'), ', tu ouvres ton cadeau : un prénom et une vidéo surprise.')),
-    h('a', { class: 'btn primary', href: 'connexion.html' }, 'Me connecter'),
-    h('p', { class: 'muted' }, 'Pas encore de compte ? Ouvre le lien d’invitation reçu de l’organisateur.'));
+      h('li', {}, h('strong', {}, 'Le jour du tirage'), ', tu ouvres ton cadeau : un prénom et une vidéo surprise.')));
+
 }
 
 function stateOf(p) {
@@ -32,7 +35,7 @@ function stateOf(p) {
       h('a', { class: 'btn', href: 'profil.html' }, p.wishes ? 'Modifier mes envies' : 'Noter mes envies')];
   }
   if (!revealed(ev)) return [h('p', {}, `Le tirage est fait ! Ton cadeau s’ouvrira ${fmtDate(ev.reveal_at)}.`)];
-  return [h('a', { class: 'btn primary', href: `cadeau.html?e=${ev.id}` }, 'Ouvre ton cadeau')];
+  return [h('a', { class: 'btn primary gift-cta', href: `cadeau.html?e=${ev.id}` }, artEl('gift', 'g-gold'), 'Ouvre ton cadeau')];
 }
 
 async function mine() {
@@ -68,7 +71,8 @@ function joinForm() {
     });
   } },
   h('h2', {}, 'Rejoindre un Noël'),
-  h('p', {}, 'Tu n’es inscrit à aucun Noël pour l’instant. Ouvre le lien d’invitation, ou colle son code ici.'),
+  h('div', { class: 'empty' }, emptyArt('noel'),
+    h('p', {}, 'Tu n’es inscrit à aucun Noël pour l’instant. Ouvre le lien d’invitation, ou colle son code ici.')),
   field('code', 'Code d’invitation', { autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: 40 }),
   submit, out);
   return f;
