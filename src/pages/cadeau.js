@@ -8,6 +8,7 @@ import { h, eventInfo, fmtDate, fmtMoney, revealed } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
 import { mountBooster } from '../booster/booster.js';
 import { mountCalendar } from '../advent/calendar.js';
+import { supabaseSource } from '../advent/source.js';
 import { scene } from '../decor/art.js';
 
 const ctx = await boot({ auth: true });
@@ -36,7 +37,7 @@ async function show(ev, approved) {
     calendar);
   render(gift.pending ? 'Ton cadeau t’attend' : 'Ton Noël', title, gift.pending ? [gift.el, advent] : [advent, gift.el]);
   gift.mount?.();
-  await mountCalendar(calendar, { eventId: ev.id, eventTitle: ev.title });
+  await mountCalendar(calendar, { source: supabaseSource(ev.id), eventTitle: ev.title });
 }
 
 // Le grand cadeau : { el, pending (à ouvrir : mis en tête), mount() (après insertion dans la page) }.

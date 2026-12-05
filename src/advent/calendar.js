@@ -2,38 +2,20 @@
 // montre que sa date (la base ne livre rien d'autre) ; disponible, elle s'ouvre avec playOpening
 // puis révèle ses photos et vidéos ; ouverte, elle se revoit à volonté.
 //
-// mountCalendar(container, { eventId, eventTitle }) -> Promise<{ destroy() }>
+// mountCalendar(container, { source, eventTitle }) -> Promise<{ reload(), destroy() }>
+//   source : d'où viennent les cases (load, markOpened, sign) : supabaseSource(eventId) de
+//            ./source.js sur cadeau.html, une source fictive sur la vitrine (src/demo/).
 import './advent.css';
-import { sb } from '../lib/supabase.js';
 import { h } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
 import { dayLabel, hourLabel, whenLabel } from '../lib/paris.js';
-import { mediaFilename } from '../lib/media.js';
 import { giftFor, giftSvg } from '../decor/gifts.js';
 import { playOpening } from './opening.js';
 import { openViewer } from './viewer.js';
 
-const SIGNED_FOR = 6 * 3600; // secondes : de quoi revoir les médias sans recharger
 const MAX_DELAY = 2 ** 31 - 1; // plafond de setTimeout
 
-// URLs signées par lot : affichage, et téléchargement (paramètre download, hors signature).
-async function signMedia(media, base) {
-  const paths = media.flatMap((m) => [m.path, m.poster_path].filter(Boolean));
-  const { data, error } = await sb.storage.from('videos').createSignedUrls(paths, SIGNED_FOR);
-  if (error) throw error;
-  const url = Object.fromEntries((data ?? []).filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
-  return media.map((m, i) => {
-    const filename = mediaFilename(base, i + 1, m.mime);
-    const play = url[m.path];
-    return {
-      kind: m.kind, mime: m.mime, width: m.width, height: m.height, filename,
-      url: play, posterUrl: m.poster_path ? url[m.poster_path] : undefined,
-      downloadUrl: play && `${play}&download=${encodeURIComponent(filename)}`,
-    };
-  }).filter((m) => m.url);
-}
-
-export async function mountCalendar(container, { eventId, eventTitle = '' }) {
+export async function mountCalendar(container, { source, eventTitle = '' }) {
   const grid = h('ol', { class: 'adv-grid' });
   const note = h('p', { class: 'adv-note', role: 'status' });
   container.append(grid, note);
@@ -41,12 +23,14 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
   let timer = 0;
 
   async function load() {
-    const { data, error } = await sb.rpc('advent_calendar', { p_event_id: eventId });
-    if (error) {
+    let data;
+    try {
+      data = await source.load();
+    } catch (error) {
       note.textContent = message(error);
       return;
     }
-    items = (data ?? []).sort((a, b) => a.unlock_at.localeCompare(b.unlock_at));
+    items = [...data].sort((a, b) => a.unlock_at.localeCompare(b.unlock_at));
     draw();
     schedule();
   }
@@ -127,12 +111,12 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
     closeBtn.hidden = first;
     dialog.showModal();
 
-    const signing = signMedia(it.media, `${eventTitle} ${day}`).catch((err) => err);
+    const signing = source.sign(it.media, `${eventTitle} ${day}`).catch((err) => err);
     if (first) {
       // L'ouverture est enregistrée dès le début : un rechargement pendant l'animation ne la perd pas.
-      const marking = sb.rpc('mark_advent_opened', { p_item_id: it.id });
+      const marking = source.markOpened(it.id).then((at) => ({ at }), (error) => ({ error }));
       await playOpening(stage, { variant: giftFor(i), label: day });
-      const { data: at, error } = await marking;
+      const { at, error } = await marking;
       if (!error) it.opened_at = at;
       busy = false;
       closeBtn.hidden = false;
