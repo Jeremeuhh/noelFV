@@ -14,6 +14,7 @@
     "test:db": "node scripts/test-db.mjs"
   },
   "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
     "@playwright/test": "^1.50.0",
     "vite": "^8.4.1"
   },
@@ -21,6 +22,7 @@
     "@supabase/supabase-js": "^2.120.0",
     "canvas-confetti": "^1.9.4",
     "gsap": "^3.15.1",
+    "three": "^0.187.0",
     "tus-js-client": "^4.3.1"
   }
 }
