@@ -13,6 +13,7 @@
 // pas sortir sur les ports 25 et 587 : utiliser le port 465 (SMTPS).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import nodemailer from 'npm:nodemailer@6';
+import { renderDrawnMail } from '../_shared/mail.ts';
 
 const env = (k: string) => Deno.env.get(k) ?? '';
 const SITE_URL = env('SITE_URL').replace(/\/?$/, '/');
@@ -31,7 +32,6 @@ function cors(req: Request) {
 const json = (req: Request, body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors(req), 'Content-Type': 'application/json' } });
 
-const escape = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
@@ -74,11 +74,10 @@ Deno.serve(async (req) => {
     const to = prof?.email;
     if (!to) { failed++; continue; }
     const name = prof?.display_name ?? '';
-    const text = `Bonjour ${name},\n\nLe tirage de « ${ev.title} » est fait : ton cadeau t’attend.\n${when}\n\n${link}\n\nPersonne ne voit le tirage des autres, pas même l’organisateur.`;
-    const html = `<p>Bonjour ${escape(name)},</p><p>Le tirage de « ${escape(ev.title)} » est fait : ton cadeau t’attend.<br>${escape(when)}</p>`
-      + `<p><a href="${escape(link)}">Ouvrir mon cadeau</a></p><p style="color:#55625b">Personne ne voit le tirage des autres, pas même l’organisateur.</p>`;
+    // Carte de vœux en HTML (tout texte saisi y est échappé) et version texte brut.
+    const { subject, text, html } = renderDrawnMail({ name, title: ev.title, when, link });
     try {
-      await smtp.sendMail({ from: env('SMTP_FROM'), to, subject: `C’est tiré : ${ev.title}`, text, html });
+      await smtp.sendMail({ from: env('SMTP_FROM'), to, subject, text, html });
       sent++;
     } catch (e) {
       failed++;
