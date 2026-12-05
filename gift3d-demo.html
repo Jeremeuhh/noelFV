@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Démo : ouverture 3D d’une case du calendrier</title>
+  <link rel="stylesheet" href="./src/style.css">
+  <link rel="stylesheet" href="./src/gift3d/demo/demo.css">
+  <script type="module" src="./src/gift3d/demo/demo.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="./gift3d-demo.html" aria-label="Démo de l’ouverture 3D">
+      <svg aria-hidden="true" viewBox="0 0 32 32" width="28" height="28"><rect x="4" y="12" width="24" height="17" rx="2" fill="#a3262a"/><rect x="2" y="8" width="28" height="6" rx="2" fill="#c0392b"/><rect x="14" y="8" width="4" height="21" fill="#e9c46a"/><path d="M16 8c-3-6-9-4-6 0m6 0c3-6 9-4 6 0" fill="none" stroke="#e9c46a" stroke-width="2"/></svg>
+      <span>Noël canadien</span>
+    </a>
+  </header>
+  <main>
+    <h1>Ouvre une case</h1>
+    <p class="lead">Huit papiers, un vrai paquet en 3D. Choisis-en un : il s’ouvre en plein écran.</p>
+    <ul class="g3d-demo__grid" aria-label="Papiers"></ul>
+    <p class="hint">Glisse vers le haut pour tirer le ruban, ou appuie sur « Ouvrir ». Échap ferme la case.</p>
+  </main>
+  <div class="g3d-demo__stage" role="dialog" aria-modal="true" aria-labelledby="g3d-demo-title" hidden>
+    <h2 class="sr-only" id="g3d-demo-title">Ouverture de la case</h2>
+    <div class="g3d-demo__layer"></div>
+    <section class="g3d-demo__reveal" hidden>
+      <p class="g3d-demo__day"></p>
+      <h2>Une surprise de Mamie</h2>
+      <div class="g3d-demo__video" role="img" aria-label="Vidéo de démonstration"><span class="g3d-demo__play" aria-hidden="true"></span><span>Vidéo de démo · 0:42</span></div>
+      <div class="g3d-demo__photos"></div>
+      <p class="g3d-demo__note"></p>
+      <button type="button" class="btn small g3d-demo__again">Fermer</button>
+    </section>
+    <button type="button" class="btn small g3d-demo__close">Fermer</button>
+  </div>
+</body>
+</html>
