@@ -97,7 +97,7 @@
   text-align: center;
 }
 .adv-stage__day { margin: 0; font: 600 .85rem/1.4 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--gold-2); }
-.adv-stage__title { display: block; margin: var(--s1) 0 var(--s6); font-size: clamp(1.7rem, 6vw, 2.4rem); color: var(--paper); }
+.adv-stage__title { display: block; margin: var(--s1) 0 var(--s6); overflow-wrap: anywhere; font-size: clamp(1.7rem, 6vw, 2.4rem); color: var(--paper); }
 .adv-stage__title:focus { outline: none; }
 .adv-stage__hint { color: #c9d8cf; font-size: .9rem; }
 .adv-stage .warn { color: #ffd9d0; }
@@ -197,7 +197,8 @@
   color: var(--paper);
   background: #0b1712;
 }
-.adv-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+/* Colonne bornée à la largeur : sinon un titre long (nowrap) l'élargit et décale tout hors de l'écran. */
+.adv-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); }
 .adv-viewer::backdrop { background: #0b1712; }
 .adv-viewer__bar, .adv-viewer__actions {
   display: flex;

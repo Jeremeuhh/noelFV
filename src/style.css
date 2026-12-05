@@ -320,7 +320,7 @@ code { background: #f1ece2; padding: 1px 6px; border-radius: 6px; font-size: .9e
 .adv-admin { list-style: none; padding: 0; margin: var(--s4) 0; display: grid; gap: var(--s4); }
 .adv-admin__item { padding: var(--s3) var(--s4) var(--s4); border: 1px solid var(--line); border-radius: 12px; background: #fdfaf3; }
 .adv-admin__head { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s2); color: var(--green); }
-.adv-admin__title { font-weight: 400; color: var(--ink); }
+.adv-admin__title { font-weight: 400; color: var(--ink); overflow-wrap: anywhere; }
 .adv-admin__title::before { content: '· '; color: var(--muted); }
 .adv-admin__item > .hint { margin: var(--s1) 0 var(--s3); }
 .adv-admin__media, .adv-admin__ups { list-style: none; padding: 0; margin: 0 0 var(--s3); }
