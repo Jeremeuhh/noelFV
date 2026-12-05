@@ -1,0 +1,143 @@
+/* Couche de l'ouverture 3D, posée dans le stage du calendrier (chargée avec le module). */
+
+.g3d {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  touch-action: none; /* le glissé vers le haut tire le ruban, il ne fait pas défiler */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  outline: none;
+  transition: opacity .3s ease;
+}
+.g3d--fixed { position: fixed; z-index: 1000; }
+.g3d[data-state="pulling"] { cursor: grabbing; }
+.g3d[data-state="opening"], .g3d[data-state="done"] { cursor: default; }
+.g3d.is-out { opacity: 0; }
+
+.g3d__scene,
+.g3d__confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.g3d__scene { opacity: 0; transition: opacity .35s ease; }
+.g3d.is-shown .g3d__scene { opacity: 1; }
+.g3d__confetti { pointer-events: none; }
+
+/* Éclat final : la lumière de la boîte envahit l'écran avant que la couche ne s'efface. */
+.g3d__flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 42%, #fffdf3 0, #ffe7a8 28%, rgb(255 205 110 / .75) 52%, rgb(255 190 90 / 0) 80%);
+  transition: opacity .45s ease-in;
+}
+.g3d.is-flash .g3d__flash { opacity: 1; }
+
+.g3d__ui {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 20px max(24px, env(safe-area-inset-bottom));
+  pointer-events: none;
+  transition: opacity .25s ease, transform .25s ease;
+}
+.g3d__ui > * { pointer-events: auto; }
+.g3d[data-state="loading"] .g3d__meter,
+.g3d[data-state="loading"] .g3d__open { visibility: hidden; }
+.g3d[data-state="opening"] .g3d__ui,
+.g3d[data-state="done"] .g3d__ui { opacity: 0; transform: translateY(12px); }
+.g3d[data-state="opening"] .g3d__ui > *,
+.g3d[data-state="done"] .g3d__ui > * { pointer-events: none; }
+
+/* Jauge du ruban : se remplit vers le haut avec le geste ; une flèche invite à tirer. */
+.g3d__meter {
+  --pull: 0;
+  position: relative;
+  width: 10px;
+  height: 72px;
+  border-radius: 999px;
+  background: rgb(255 253 248 / .22);
+  box-shadow: inset 0 0 0 1.5px rgb(255 253 248 / .5);
+  overflow: visible;
+}
+.g3d__meter i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(#fff3c4, #e9c46a 45%, #c99a2e);
+  box-shadow: 0 0 12px rgb(233 196 106 / .8);
+  transform: scaleY(var(--pull));
+  transform-origin: bottom;
+}
+.g3d__meter::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -18px;
+  width: 12px;
+  height: 12px;
+  border: solid #fffdf8;
+  border-width: 3px 0 0 3px;
+  transform: translateX(-50%) rotate(45deg);
+  animation: g3d-up 1.4s ease-in-out infinite;
+}
+.g3d[data-state="pulling"] .g3d__meter::before { animation: none; opacity: .4; }
+
+.g3d__hint {
+  margin: 0;
+  max-width: 22rem;
+  min-height: 2.7em; /* deux lignes réservées : le bouton et le cadrage ne sautent pas quand le texte change */
+  display: grid;
+  align-items: center;
+  color: #fffdf8;
+  font: 600 1rem/1.35 var(--sans, system-ui, sans-serif);
+  text-align: center;
+  text-shadow: 0 1px 2px rgb(0 0 0 / .45), 0 0 18px rgb(0 0 0 / .35);
+}
+.g3d.is-nudge .g3d__hint { animation: g3d-nudge .5s ease; }
+
+.g3d__open.btn { width: min(100%, 20rem); }
+
+.g3d__mute {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  color: #fffdf8;
+  background: rgb(0 0 0 / .25);
+  border: 1.5px solid rgb(255 253 248 / .55);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.g3d__mute:hover { background: rgb(0 0 0 / .4); }
+.g3d__mute svg { width: 22px; height: 22px; }
+.g3d__mute .g3d__i-off,
+.g3d__mute[aria-pressed="true"] .g3d__i-on { display: none; }
+.g3d__mute[aria-pressed="true"] .g3d__i-off { display: block; }
+.g3d :focus-visible { outline: 3px solid #fffdf8; outline-offset: 3px; }
+
+@keyframes g3d-up {
+  0%, 100% { transform: translate(-50%, 0) rotate(45deg); opacity: .6; }
+  50% { transform: translate(-50%, -6px) rotate(45deg); opacity: 1; }
+}
+@keyframes g3d-nudge {
+  0%, 100% { transform: none; }
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
