@@ -11,6 +11,7 @@ import { planDraw } from '../lib/drawplan.js';
 import { DrawError } from '../draw.js';
 import { checkVideo, videoPath, megabytes } from '../lib/video.js';
 import { uploadVideo } from '../lib/upload.js';
+import { emptyArt } from '../decor/art.js';
 
 const ctx = await boot({ auth: true, admin: true });
 
@@ -33,7 +34,10 @@ async function start() {
   state.events = data;
   const wanted = new URLSearchParams(location.search).get('e');
   const id = (data.find((e) => e.id === wanted) ?? data[0])?.id;
-  if (!id) return render('Organiser', h('p', { class: 'lead' }, 'Aucun Noël pour l’instant.'), createForm(true));
+  if (!id) {
+    return render('Organiser', h('div', { class: 'empty' }, emptyArt('noel'),
+      h('p', { class: 'lead' }, 'Aucun Noël pour l’instant. Crée le premier ci-dessous.')), createForm(true));
+  }
   state.ev = { id };
   try { await load(); } catch (err) { return render('Organiser', h('p', { class: 'warn' }, message(err))); }
   render('Organiser', lead, eventsNav(), SECTIONS.map((k) => slots[k]), createForm(false));
@@ -240,7 +244,10 @@ function peopleCard() {
   return card('people', `Participants (${approved.length})`,
     state.reset ? resetBox(state.reset) : null,
     pending.length ? [h('h3', {}, `En attente de validation (${pending.length})`), h('ul', { class: 'admin-list' }, pending.map(pendingRow))] : null,
-    approved.length ? h('ul', { class: 'admin-list' }, approved.map(personRow)) : h('p', { class: 'muted' }, 'Personne n’est encore validé.'),
+    approved.length ? h('ul', { class: 'admin-list' }, approved.map(personRow))
+      : pending.length ? h('p', { class: 'muted' }, 'Personne n’est encore validé.')
+      : h('div', { class: 'empty' }, emptyArt('personne'),
+        h('p', {}, 'Personne n’est encore inscrit. Partage le lien d’invitation ci-dessus : chacun crée son compte en l’ouvrant.')),
     h('datalist', { id: 'foyers' }, households.map((v) => h('option', { value: v }))),
     h('p', { class: 'hint' }, 'Les membres d’un même foyer ne se tirent jamais entre eux.'
       + (ev.status === 'drawn' ? ' Après le tirage, foyers et retraits ne comptent qu’au prochain tirage.' : '')),

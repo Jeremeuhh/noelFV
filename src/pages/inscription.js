@@ -3,6 +3,7 @@ import { sb, landing, pageUrl } from '../lib/supabase.js';
 import { h, clean, status, say, busy, field, fmtDate } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
 import { readInvite, normalizeInvite } from '../lib/invite.js';
+import { scene } from '../decor/art.js';
 
 const ctx = await boot();
 let code = readInvite(landing.hash);
@@ -28,7 +29,7 @@ if (ctx.user) {
     if (error) return say(out, message(error), 'warn');
     location.assign('./?rejoint=1');
   }) }, 'Rejoindre ce Noël');
-  render('Rejoindre un Noël',
+  render('Rejoindre un Noël', scene('inscription'),
     ev ? [invitation(ev), join, out]
       : [h('p', { class: 'lead' }, code ? 'Ce lien d’invitation n’est plus valable. Demande le nouveau lien à l’organisateur.'
         : 'Tu es déjà connecté.'), h('a', { class: 'btn', href: './' }, 'Voir mes Noëls')]);
@@ -71,7 +72,7 @@ function form() {
     code ? '' : 'Il est dans le lien envoyé par l’organisateur.'),
   submit, out);
 
-  render('Créer mon compte', f,
+  render('Créer mon compte', scene('inscription'), f,
     h('p', { class: 'muted' }, 'Déjà un compte ? ', h('a', { href: `connexion.html${code ? `#invitation=${code}` : ''}` }, 'Connecte-toi')));
 }
 
