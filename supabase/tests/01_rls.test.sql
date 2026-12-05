@@ -214,8 +214,10 @@ select pg_temp.throws($$select public.admin_set_invite_code('00000000-0000-4000-
 select pg_temp.login('00000000-0000-4000-a000-00000000000a');
 select pg_temp.check(pg_temp.n('select 1 from public.assignments') = -1,
   'Alice (admin) : pas de lecture directe de assignments non plus');
-select pg_temp.check(pg_temp.n('select 1 from public.participants') = 5, 'Alice (admin) : voit tous les participants');
-select pg_temp.check(pg_temp.n('select 1 from public.profiles') = 5, 'Alice (admin) : voit tous les profils');
+-- Comptes limités aux données du test : la base réelle peut déjà avoir des comptes.
+select pg_temp.check(pg_temp.n($$select 1 from public.participants where event_id in
+  ('00000000-0000-4000-a000-0000000000e1', '00000000-0000-4000-a000-0000000000e2')$$) = 5, 'Alice (admin) : voit tous les participants');
+select pg_temp.check(pg_temp.n($$select 1 from public.profiles where email like '%@example.test'$$) = 5, 'Alice (admin) : voit tous les profils');
 select pg_temp.check(
   (select receiver_name from public.my_assignment('00000000-0000-4000-a000-0000000000e1')) = 'Bruno M.',
   'Alice (admin participante) : my_assignment renvoie son destinataire, prénom à jour');
