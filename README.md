@@ -3,10 +3,11 @@
 Une petite appli web pour organiser un Noël canadien (un Secret Santa) entre amis. Chacun tire quelqu'un au sort et lui offre un cadeau.
 
 - **Inscription** par le lien d'invitation de l'organisateur : prénom, email, mot de passe. Un mail confirme l'adresse, puis l'organisateur valide l'inscription.
-- **Organisation** (page *Organiser*) : détails du Noël, lien d'invitation, foyers et exclusions, tirage, retardataires, une vidéo par participant. Le tirage est calculé dans le navigateur de l'organisateur (`src/draw.js`), puis vérifié et enregistré par la base. Les paires ne s'affichent jamais.
-- **Page cadeau** : on ouvre le paquet, on découvre à qui on offre, ses envies et les détails du Noël, puis sa vidéo, à regarder ou à télécharger.
+- **Organisation** (page *Organiser*) : détails du Noël, lien d'invitation, foyers et exclusions, tirage, retardataires, calendrier de l'Avent. Le tirage est calculé dans le navigateur de l'organisateur (`src/draw.js`), puis vérifié et enregistré par la base. Les paires ne s'affichent jamais.
+- **Calendrier de l'Avent** : chaque case se débloque à sa date et à son heure (heure de Paris), s'ouvre comme un paquet et révèle des photos et des vidéos communes à tous, à voir en grand, télécharger ou enregistrer sur le téléphone.
+- **Grand cadeau** : le jour du tirage, on ouvre le paquet et on découvre à qui on offre, ses envies et les détails du Noël. Le lien du mail « Le tirage est fait » (`cadeau.html?e=…`) mène au calendrier, le grand cadeau en tête tant qu'il n'est pas ouvert.
 
-Stack : [Vite](https://vite.dev) (site multi-pages servi sous `/noelFV/`), [Supabase](https://supabase.com) (comptes, Postgres avec RLS, stockage privé des vidéos, Edge Function), GitHub Pages.
+Stack : [Vite](https://vite.dev) (site multi-pages servi sous `/noelFV/`), [Supabase](https://supabase.com) (comptes, Postgres avec RLS, stockage privé des photos et vidéos, Edge Functions), GitHub Pages.
 
 ## Le lancer en local
 
@@ -31,7 +32,7 @@ npm run dev        # http://localhost:5173/noelFV/
 Tests :
 
 ```sh
-npm test           # tirage, préparation du tirage, invitations, vidéos, formats
+npm test           # tirage, préparation du tirage, invitations, médias, heure de Paris, formats
 npm run test:e2e   # parcours complets dans Chromium sans fenêtre, à 375 et 1280 px
 npm run test:db    # RLS et RPC sur la base distante, dans une transaction annulée
 E2E_BASE_URL=https://jeremeuhh.github.io/noelFV/ npm run test:e2e  # mêmes parcours sur le site publié
@@ -58,12 +59,15 @@ Tout est dans `supabase/` : la configuration (`config.jsonc`, envoyée par `npx 
 - `my_assignment` ne renvoie que le destinataire de celui qui la demande, une fois le tirage fait et la date d'ouverture passée.
 - `admin_save_draw` refuse un tirage incomplet, où quelqu'un se tire lui-même, ou qui ne respecte pas un foyer ou une exclusion.
 - `admin_add_latecomer` insère un retardataire en ne changeant qu'un seul cadeau, de préférence un cadeau pas encore ouvert.
-- `draw_progress` donne à l'organisateur des compteurs (validés, ouverts, vidéos), jamais de paire.
-- Les vidéos sont dans un bucket privé ; chacun n'obtient que la sienne, par une URL signée valable 6 heures.
+- `draw_progress` donne à l'organisateur des compteurs (validés, ouverts, cases remplies), jamais de paire.
+- `advent_calendar` ne livre d'une case fermée que sa date : ni titre ni médias. Les photos et vidéos sont dans un bucket privé ; un participant validé n'obtient que celles des cases débloquées, par des URL signées valables 6 heures. `mark_advent_opened` note la première ouverture (l'organisateur voit combien ont ouvert chaque case).
 
-## Vidéos
+## Calendrier de l'Avent
 
-Une vidéo par participant, en MP4 ou MOV, 50 Mo au plus. Vise du 720p H.264 de moins de 45 Mo. Si la vidéo est trop lourde : [HandBrake](https://handbrake.fr/), préréglage *General › Fast 720p30*, format MP4. L'envoi se fait en TUS : il reprend où il s'était arrêté si la connexion coupe.
+Dans *Organiser › Calendrier de l'Avent*, l'organisateur crée les cases (date et heure de déblocage, heure de Paris, titre facultatif), puis y glisse des photos et des vidéos, plusieurs à la fois. Il peut les réordonner, les retirer, changer la date d'une case ou la supprimer.
+
+- **Photos** : JPEG, PNG, WebP ou GIF. Elles sont réduites à 2560 px et réencodées dans le navigateur (WebP, sinon JPEG), ce qui retire leurs métadonnées, position GPS comprise. Les GIF restent tels quels. Une photo HEIC d'iPhone passe dans Safari ; ailleurs, un message demande de l'exporter en JPEG.
+- **Vidéos** : MP4 ou MOV, 50 Mo au plus. Vise du 720p H.264 de moins de 45 Mo. Si la vidéo est trop lourde : [HandBrake](https://handbrake.fr/), préréglage *General › Fast 720p30*, format MP4. L'envoi se fait en TUS : il reprend où il s'était arrêté si la connexion coupe. Une affiche est tirée de la première image quand le navigateur sait lire la vidéo.
 
 ## Mails
 
@@ -98,7 +102,7 @@ Les limites qui restent :
 - Le tirage est calculé dans le navigateur de l'organisateur. Un organisateur qui sait se servir des outils de développement peut lire les paires à ce moment-là. Pour s'en prémunir, confie le bouton *Lancer le tirage* à quelqu'un qui ne participe pas.
 - Le propriétaire du projet Supabase peut lire toute la base depuis le tableau de bord.
 - Un organisateur peut créer un lien de mot de passe pour n'importe quel participant (dépannage), donc entrer dans son compte. Le compte ne montre pourtant que le destinataire de ce participant.
-- Une URL signée de vidéo transférée à quelqu'un marche jusqu'à son expiration (6 heures).
+- Une URL signée de photo ou de vidéo transférée à quelqu'un marche jusqu'à son expiration (6 heures).
 
 ## Les cas délicats
 
@@ -110,7 +114,7 @@ Les limites qui restent :
 | Mot de passe oublié | Lien *Mot de passe oublié* sur la page de connexion. |
 | Couples, foyers | Même nom de foyer, ou exclusion « X n'offre pas à Y » dans un sens ou dans les deux. |
 | Tirage impossible, ou moins de 3 personnes | Message clair, rien n'est tiré. |
-| Date d'ouverture | Facultative : avant cette date, ni destinataire ni vidéo ne sont visibles. |
+| Date d'ouverture | Facultative : avant cette date, le destinataire n'est pas visible. Le calendrier suit les dates de ses propres cases. |
 
 ## Idées pour la suite
 

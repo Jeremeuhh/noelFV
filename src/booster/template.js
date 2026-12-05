@@ -108,10 +108,13 @@ export const template = (id) => `
 
 <p class="nc-sr nc-booster__live" aria-live="polite"></p>
 
-<dialog class="nc-player" aria-labelledby="${id}-player">
+${playerTemplate(id)}`;
+
+// Lecteur seul (dialog), repris par le calendrier de l'Avent : à placer dans un élément .nc-booster.
+export const playerTemplate = (id, title = 'Ta vidéo') => `<dialog class="nc-player" aria-labelledby="${id}-player">
   <div class="nc-player__panel">
     <div class="nc-player__head">
-      <h2 class="nc-player__title" id="${id}-player">Ta vidéo</h2>
+      <h2 class="nc-player__title" id="${id}-player">${title}</h2>
       <button type="button" class="nc-btn nc-btn--ghost nc-player__close">Fermer</button>
     </div>
     <div class="nc-player__frame">

@@ -1,5 +1,5 @@
 // Organisation d'un Noël : événement, lien d'invitation, participants et foyers, exclusions, tirage,
-// vidéos.
+// calendrier de l'Avent (cases datées, photos et vidéos).
 // Le tirage est calculé ici (draw.js) puis envoyé à admin_save_draw, qui le vérifie ; les paires
 // ne sont jamais affichées ni gardées.
 import { boot, render } from '../lib/layout.js';
@@ -9,17 +9,20 @@ import { message } from '../lib/errors.js';
 import { newInviteCode, inviteLink, inviteMessage } from '../lib/invite.js';
 import { planDraw } from '../lib/drawplan.js';
 import { DrawError } from '../draw.js';
-import { checkVideo, videoPath, megabytes } from '../lib/video.js';
+import { MAX_VIDEO, megabytes } from '../lib/video.js';
 import { uploadVideo } from '../lib/upload.js';
+import { classify, compressImage, videoInfo, mediaPath, posterPath } from '../lib/media.js';
+import { parisToIso, isoToParis, dayLabel, hourLabel, whenLabel } from '../lib/paris.js';
 import { emptyArt } from '../decor/art.js';
 
 const ctx = await boot({ auth: true, admin: true });
 
 // Le code d'invitation n'est gardé en base que sous forme d'empreinte : on le garde sur cet appareil.
 const codeKey = (id) => `noelfv:invitation:${id}`;
-// uploads : envois en cours par participant, gardés hors du rendu pour survivre aux rafraîchissements.
-const state = { events: [], ev: null, people: [], excl: [], videos: [], prog: null, confirmRedraw: false, uploads: {}, reset: null };
-const SECTIONS = ['event', 'invite', 'people', 'excl', 'draw', 'videos'];
+// uploads : envois en cours par case, gardés hors du rendu pour survivre aux rafraîchissements.
+// thumbs : URLs signées des vignettes (chemin -> URL), gardées d'un rafraîchissement à l'autre.
+const state = { events: [], ev: null, people: [], excl: [], items: [], prog: null, confirmRedraw: false, uploads: {}, thumbs: {}, reset: null };
+const SECTIONS = ['event', 'invite', 'people', 'excl', 'draw', 'advent'];
 const slots = Object.fromEntries(SECTIONS.map((k) => [k, h('div', { id: `bloc-${k}` })]));
 // Une zone de message par section, créée une fois pour que les lecteurs d'écran l'annoncent.
 const outs = Object.fromEntries(SECTIONS.map((k) => [k, status()]));
@@ -52,20 +55,33 @@ async function load() {
       .eq('event_id', id).order('created_at'),
     sb.from('exclusions').select('giver_id, receiver_id').eq('event_id', id),
     sb.rpc('draw_progress', { p_event_id: id }).single(),
-    sb.from('videos').select('user_id, path, size').eq('event_id', id),
+    sb.from('advent_items')
+      .select('id, unlock_at, title, advent_media (id, kind, path, poster_path, size, mime, position), advent_openings (count)')
+      .eq('event_id', id).order('unlock_at').order('position', { referencedTable: 'advent_media' }),
   ]);
   const err = e.error || p.error || x.error || g.error || v.error;
   if (err) throw err;
-  Object.assign(state, { ev: e.data, people: p.data, excl: x.data, prog: g.data, videos: v.data });
+  Object.assign(state, { ev: e.data, people: p.data, excl: x.data, prog: g.data, items: v.data });
   lead.textContent = state.ev.title;
+  await signThumbs();
 }
 
-const builders = { event: eventCard, invite: inviteCard, people: peopleCard, excl: exclCard, draw: drawCard, videos: videosCard };
+// Vignettes des médias (photo, ou affiche d'une vidéo), signées par lot ; une vignette manquante
+// n'empêche rien.
+async function signThumbs() {
+  const paths = state.items.flatMap((it) => it.advent_media.map((m) => (m.kind === 'image' ? m.path : m.poster_path)))
+    .filter((p) => p && !state.thumbs[p]);
+  if (!paths.length) return;
+  const { data } = await sb.storage.from('videos').createSignedUrls(paths, 3600);
+  for (const d of data ?? []) if (d.signedUrl) state.thumbs[d.path] = d.signedUrl;
+}
+
+const builders = { event: eventCard, invite: inviteCard, people: peopleCard, excl: exclCard, draw: drawCard, advent: adventCard };
 
 // Redessine des sections sans perdre le focus clavier (les contrôles ont des id stables).
 function paint(...names) {
   const focused = document.activeElement?.id;
-  for (const k of names.length ? names : ['invite', 'people', 'excl', 'draw', 'videos']) slots[k].replaceChildren(builders[k]());
+  for (const k of names.length ? names : ['invite', 'people', 'excl', 'draw', 'advent']) slots[k].replaceChildren(builders[k]());
   const again = focused && document.getElementById(focused);
   if (again && again !== document.activeElement) again.focus({ preventScroll: true });
 }
@@ -315,8 +331,6 @@ function resetBox(r) {
 
 function removePerson(p, btn, done) {
   return act('people', btn, 'Retrait…', async () => {
-    const video = state.videos.find((v) => v.user_id === p.user_id);
-    if (video) await dropVideo(video);
     await must(sb.from('participants').delete().eq('event_id', state.ev.id).eq('user_id', p.user_id));
     return done;
   });
@@ -397,8 +411,7 @@ function drawCard() {
       later ? `Les cadeaux s’ouvriront le ${fmtDate(ev.reveal_at)}.` : 'Chacun peut ouvrir son cadeau.'),
     h('ul', { class: 'stats' },
       stat(`${prog.assigned_count}/${prog.approved_count}`, 'dans le tirage'),
-      stat(prog.opened_count, prog.opened_count > 1 ? 'cadeaux ouverts' : 'cadeau ouvert'),
-      stat(prog.videos_count, prog.videos_count > 1 ? 'vidéos' : 'vidéo')),
+      stat(prog.opened_count, prog.opened_count > 1 ? 'cadeaux ouverts' : 'cadeau ouvert')),
     late.length ? [h('h3', {}, 'Retardataires'),
       h('p', { class: 'hint' }, 'Validés après le tirage. Les ajouter ne change le destinataire que d’une seule personne, de préférence quelqu’un qui n’a pas encore ouvert son cadeau.'),
       h('ul', { class: 'admin-list' }, late.map((id) => h('li', {}, h('span', { class: 'who' }, nameOf(id)),
@@ -462,57 +475,243 @@ const handbrake = h('details', { class: 'more', id: 'aide-handbrake' },
     h('li', {}, 'Format : MP4, puis Start Encode.'),
     h('li', {}, 'Dépose ici le fichier obtenu (en général bien moins de 45 Mo).')));
 
-function videosCard() {
-  const approved = state.people.filter((p) => p.approved);
-  return card('videos', `Vidéos (${state.videos.length}/${approved.length})`,
-    h('p', { class: 'hint' }, 'Une vidéo par participant, visible par lui seul sur sa page cadeau. MP4 ou MOV, 50 Mo maximum : vise du 720p de moins de 45 Mo.'),
-    approved.length ? h('ul', { class: 'admin-list' }, approved.map(videoRow)) : h('p', { class: 'muted' }, 'Valide d’abord des participants.'),
+// ---------- Calendrier de l'Avent ----------
+
+const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,.heic,.heif,video/mp4,video/quicktime,.mp4,.m4v,.mov';
+const appError = (text) => Object.assign(new Error(text), { code: 'app' });
+const kindOf = (m) => (m.kind === 'video' ? 'Vidéo' : 'Photo');
+const caseName = (it) => `${dayLabel(it.unlock_at)} à ${hourLabel(it.unlock_at)}`;
+
+// Date proposée pour une nouvelle case : le lendemain de la dernière, sinon aujourd'hui (Paris).
+function nextDate() {
+  const last = state.items.at(-1);
+  if (!last) return isoToParis(new Date().toISOString()).date;
+  const d = new Date(`${isoToParis(last.unlock_at).date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+function adventCard() {
+  const approved = state.people.filter((p) => p.approved).length;
+  const n = state.items.length;
+  return card('advent', `Calendrier de l’Avent (${n} case${n > 1 ? 's' : ''})`,
+    h('p', { class: 'hint' }, 'Chaque case se débloque à sa date et à son heure (heure de Paris) pour tous les participants validés, avec ses photos et vidéos. Photos JPEG, PNG, WebP ou GIF, allégées dans ton navigateur ; vidéos MP4 ou MOV de 50 Mo maximum.'),
+    addItemForm(),
+    n ? h('ol', { class: 'adv-admin' }, state.items.map((it) => itemRow(it, approved))) : h('p', { class: 'muted' }, 'Aucune case pour l’instant.'),
     handbrake);
 }
 
-function videoRow(p) {
-  const video = state.videos.find((v) => v.user_id === p.user_id);
-  const up = state.uploads[p.user_id];
-  const input = h('input', { type: 'file', id: `vid-${p.user_id}`, class: 'sr-only', accept: 'video/mp4,video/quicktime,.mp4,.m4v,.mov',
-    'aria-label': `Vidéo de ${name(p)}`, disabled: !!up, onchange: () => sendVideo(p, input) });
-  return h('li', {}, h('span', { class: 'who' }, name(p),
-    h('small', {}, up ? 'Envoi en cours…' : video ? `Vidéo déposée · ${megabytes(video.size)}` : 'Pas encore de vidéo')),
-    up ? [up.bar, up.text] : h('label', { class: 'btn small file' }, video ? 'Remplacer' : 'Choisir une vidéo', input),
-    video && !up ? armed('Supprimer', 'Confirmer la suppression', { class: 'btn small danger', id: `vdel-${p.user_id}` },
-      (btn) => act('videos', btn, 'Suppression…', async () => { await dropVideo(video); return `Vidéo de ${name(p)} supprimée.`; }),
-      `vidéo de ${name(p)}`) : null);
+function addItemForm() {
+  const btn = h('button', { type: 'submit', class: 'btn', id: 'adv-add' }, 'Ajouter la case');
+  const form = h('form', { class: 'adv-form', novalidate: true, onsubmit: (e) => {
+    e.preventDefault();
+    const unlock = parisToIso(form['adv-date'].value, form['adv-time'].value);
+    if (!unlock) return say(outs.advent, 'Choisis une date et une heure valides.', 'warn');
+    const title = clean(form['adv-title'].value, 80) || null;
+    act('advent', btn, 'Ajout…', async () => {
+      await must(sb.from('advent_items').insert({ event_id: state.ev.id, unlock_at: unlock, title }));
+      return `Case du ${whenLabel(unlock)} ajoutée : dépose-y des photos et des vidéos.`;
+    });
+  } },
+  h('div', { class: 'adv-form__when' },
+    field('adv-date', 'Date', { type: 'date', value: nextDate(), required: true }),
+    field('adv-time', 'Heure (Paris)', { type: 'time', value: '08:00', required: true })),
+  field('adv-title', 'Titre (facultatif)', { maxlength: 80, placeholder: 'Le sapin de mamie' }),
+  btn);
+  return h('details', { class: 'more', id: 'adv-new', ...(state.items.length ? {} : { open: true }) },
+    h('summary', {}, 'Nouvelle case'), form);
 }
 
-async function sendVideo(p, input) {
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
-  const ok = checkVideo(file);
-  if (ok.error) { handbrake.open = true; return say(outs.videos, `${name(p)} : ${ok.error}`, 'warn'); }
-  const bar = h('progress', { max: 100, value: 0, 'aria-label': `Envoi de la vidéo de ${name(p)}` });
-  const pct = h('span', { class: 'pct', 'aria-hidden': 'true' }, '0 %');
-  state.uploads[p.user_id] = { bar, text: pct };
-  paint('videos');
-  say(outs.videos, `Envoi de la vidéo de ${name(p)}…`);
-  const path = videoPath(state.ev.id, p.user_id);
-  let text, tone = 'ok';
-  try {
-    await uploadVideo(file, path, ok.type, (f) => { bar.value = Math.floor(f * 100); pct.textContent = `${bar.value} %`; });
-    await must(sb.from('videos').upsert({ event_id: state.ev.id, user_id: p.user_id, path, size: file.size, mime: ok.type }));
-    text = `Vidéo de ${name(p)} envoyée (${megabytes(file.size)}).`;
-  } catch (err) { text = message(err); tone = 'warn'; }
-  delete state.uploads[p.user_id];
+function itemRow(it, approved) {
+  const media = it.advent_media ?? [];
+  const ups = state.uploads[it.id] ?? [];
+  const opened = it.advent_openings?.[0]?.count ?? 0;
+  const open = Date.parse(it.unlock_at) <= Date.now();
+  const { date, time } = isoToParis(it.unlock_at);
+  return h('li', { class: 'adv-admin__item' },
+    h('h3', { class: 'adv-admin__head' }, caseName(it), it.title ? h('span', { class: 'adv-admin__title' }, it.title) : null),
+    h('p', { class: 'hint' },
+      open ? `Débloquée · ouverte par ${opened} participant${opened > 1 ? 's' : ''} sur ${approved}` : `Se débloque le ${whenLabel(it.unlock_at)}`,
+      media.length ? '' : ' · vide : les participants la voient « bientôt remplie »'),
+    media.length ? h('ol', { class: 'adv-admin__media' }, media.map((m, i) => mediaRow(it, m, i, media.length))) : null,
+    ups.length ? h('ul', { class: 'adv-admin__ups' }, ups.map((u) => h('li', {}, h('span', {}, u.name), u.bar, u.text))) : null,
+    dropZone(it),
+    h('details', { class: 'more' }, h('summary', {}, 'Modifier la date ou le titre'), editForm(it, date, time)),
+    armed('Supprimer la case', 'Confirmer : la case et ses médias', { class: 'btn small danger', id: `cdel-${it.id}` },
+      (btn) => act('advent', btn, 'Suppression…', () => dropItem(it)), `case du ${caseName(it)}`));
+}
+
+function mediaRow(it, m, i, n) {
+  const thumb = state.thumbs[m.kind === 'image' ? m.path : m.poster_path];
+  const label = `${kindOf(m)} ${i + 1}`;
+  const move = (dir) => (e) => moveMedia(it, i, dir, e.currentTarget);
+  return h('li', {},
+    thumb ? h('img', { class: 'adv-admin__thumb', src: thumb, alt: '', width: 56, height: 56, loading: 'lazy', decoding: 'async' })
+      : h('span', { class: 'adv-admin__thumb adv-admin__thumb--none', 'aria-hidden': 'true' }, m.kind === 'video' ? '▶' : ''),
+    h('span', { class: 'who' }, label, h('small', {}, megabytes(m.size))),
+    h('span', { class: 'adv-admin__tools' },
+      h('button', { type: 'button', class: 'btn small', id: `mup-${m.id}`, 'aria-label': `Monter : ${label}`, disabled: i === 0, onclick: move(-1) }, '↑'),
+      h('button', { type: 'button', class: 'btn small', id: `mdown-${m.id}`, 'aria-label': `Descendre : ${label}`, disabled: i === n - 1, onclick: move(1) }, '↓'),
+      armed('Retirer', 'Confirmer', { class: 'btn small danger', id: `mdel-${m.id}` },
+        (btn) => act('advent', btn, 'Retrait…', async () => { await dropMedia(m); return `${label} retirée du ${dayLabel(it.unlock_at)}.`; }), label)));
+}
+
+function dropZone(it) {
+  const input = h('input', { type: 'file', multiple: true, class: 'sr-only', id: `add-${it.id}`, accept: ACCEPT,
+    'aria-label': `Ajouter des photos ou des vidéos : case du ${caseName(it)}`, onchange: () => {
+      const files = [...input.files];
+      input.value = '';
+      sendFiles(it, files);
+    } });
+  const zone = h('div', { class: 'adv-drop' },
+    h('p', {}, 'Glisse ici des photos et des vidéos, ou'), h('label', { class: 'btn small file' }, 'Choisir des fichiers', input));
+  zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('is-over'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('is-over'));
+  zone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    zone.classList.remove('is-over');
+    sendFiles(it, [...(e.dataTransfer?.files ?? [])]);
+  });
+  return zone;
+}
+
+function editForm(it, date, time) {
+  const id = (k) => `ed-${k}-${it.id}`;
+  const btn = h('button', { type: 'submit', class: 'btn small', id: id('save') }, 'Enregistrer');
+  const form = h('form', { class: 'adv-form', novalidate: true, onsubmit: (e) => {
+    e.preventDefault();
+    const unlock = parisToIso(form[id('date')].value, form[id('time')].value);
+    if (!unlock) return say(outs.advent, 'Choisis une date et une heure valides.', 'warn');
+    const title = clean(form[id('title')].value, 80) || null;
+    act('advent', btn, 'Enregistrement…', async () => {
+      await must(sb.from('advent_items').update({ unlock_at: unlock, title }).eq('id', it.id));
+      return `Case enregistrée : elle se débloque le ${whenLabel(unlock)}.`;
+    });
+  } },
+  h('div', { class: 'adv-form__when' },
+    field(id('date'), 'Date', { type: 'date', value: date, required: true }),
+    field(id('time'), 'Heure (Paris)', { type: 'time', value: time, required: true })),
+  field(id('title'), 'Titre (facultatif)', { maxlength: 80, value: it.title ?? '' }),
+  btn);
+  return form;
+}
+
+async function moveMedia(it, i, dir, btn) {
+  const ids = it.advent_media.map((m) => m.id);
+  [ids[i], ids[i + dir]] = [ids[i + dir], ids[i]];
+  await act('advent', btn, '…', async () => {
+    await must(sb.rpc('admin_reorder_media', { p_item_id: it.id, p_ids: ids }));
+    return 'Ordre enregistré.';
+  });
+}
+
+// Envoi de fichiers dans une case, un par un : photos allégées puis envoyées, vidéos en TUS avec
+// leur affiche. Un fichier refusé n'arrête pas les suivants.
+async function sendFiles(it, files) {
+  if (!files.length) return;
+  const ups = (state.uploads[it.id] ??= []);
+  const jobs = files.map((file) => {
+    const u = { name: file.name, bar: h('progress', { max: 100, 'aria-label': `Envoi de ${file.name}` }), text: h('span', { class: 'pct', 'aria-hidden': 'true' }, 'En attente') };
+    ups.push(u);
+    return { file, u };
+  });
+  paint('advent');
+  say(outs.advent, `Envoi de ${files.length} fichier${files.length > 1 ? 's' : ''} dans la case du ${caseName(it)}…`);
+  const errors = [];
+  let sent = 0;
+  for (const { file, u } of jobs) {
+    const step = (text, f) => {
+      u.text.textContent = text;
+      if (f == null) u.bar.removeAttribute('value');
+      else u.bar.value = Math.floor(f * 100);
+    };
+    try {
+      await sendOne(it, file, step);
+      sent++;
+    } catch (err) {
+      errors.push(err.code === 'app' ? err.message : `« ${file.name} » : ${message(err)}`);
+    }
+    ups.splice(ups.indexOf(u), 1);
+  }
+  if (!ups.length) delete state.uploads[it.id];
   try { await load(); } catch { /* la liste se mettra à jour au prochain chargement */ }
   paint();
-  document.getElementById(`vid-${p.user_id}`)?.focus();
-  say(outs.videos, text, tone);
+  const done = sent ? `${sent} fichier${sent > 1 ? 's' : ''} ajouté${sent > 1 ? 's' : ''} à la case du ${caseName(it)}.` : '';
+  say(outs.advent, [done, ...errors].filter(Boolean).join(' '), errors.length ? 'warn' : 'ok');
 }
 
-async function dropVideo(video) {
-  const { error } = await sb.storage.from('videos').remove([video.path]);
-  if (error) throw error;
-  await must(sb.from('videos').delete().eq('event_id', state.ev.id).eq('user_id', video.user_id));
+async function sendOne(it, file, step) {
+  const kind = classify(file);
+  if (kind.error) {
+    if (kind.kind !== 'image' && /HandBrake/.test(kind.error)) handbrake.open = true;
+    throw appError(kind.error);
+  }
+  const id = crypto.randomUUID();
+  const bucket = sb.storage.from('videos');
+  const stored = [];
+  const put = async (path, blob, contentType) => {
+    const { error } = await bucket.upload(path, blob, { contentType, upsert: false });
+    if (error) throw error;
+    stored.push(path);
+  };
+  try {
+    let row;
+    if (kind.kind === 'image') {
+      step('Allègement…', null);
+      const img = await compressImage(file, { heic: kind.heic });
+      if (img.blob.size > MAX_VIDEO) throw appError(`« ${file.name} » reste trop lourde : 50 Mo au plus.`);
+      const path = mediaPath(state.ev.id, it.id, id, img.mime);
+      step('Envoi…', null);
+      await put(path, img.blob, img.mime);
+      row = { kind: 'image', path, width: img.width, height: img.height, size: img.blob.size, mime: img.mime };
+    } else {
+      step('Préparation…', null);
+      const info = await videoInfo(file);
+      const path = mediaPath(state.ev.id, it.id, id, kind.mime);
+      await uploadVideo(file, path, kind.mime, (f) => step(`${Math.floor(f * 100)} %`, f));
+      stored.push(path);
+      let poster = null;
+      if (info.poster) {
+        poster = posterPath(state.ev.id, it.id, id);
+        try { await put(poster, info.poster, 'image/jpeg'); } catch { poster = null; } // l'affiche est facultative
+      }
+      row = { kind: 'video', path, poster_path: poster, width: info.width, height: info.height, size: file.size, mime: kind.mime };
+    }
+    const position = Math.max(-1, ...it.advent_media.map((m) => m.position)) + 1;
+    await must(sb.from('advent_media').insert({ id, item_id: it.id, event_id: state.ev.id, position, ...row }));
+    it.advent_media.push({ id, position, ...row }); // rang suivant pour le fichier d'après
+  } catch (err) {
+    if (stored.length) await bucket.remove(stored);
+    throw err;
+  }
 }
+
+// Fichiers d'abord, lignes ensuite : un échec laisse la ligne, qu'on peut retirer à nouveau.
+async function dropMedia(m) {
+  const { error } = await sb.storage.from('videos').remove([m.path, m.poster_path].filter(Boolean));
+  if (error) throw error;
+  await must(sb.from('advent_media').delete().eq('id', m.id));
+}
+
+async function dropItem(it) {
+  const bucket = sb.storage.from('videos');
+  const folder = `${state.ev.id}/advent/${it.id}`;
+  const { data: listed } = await bucket.list(folder, { limit: 1000 });
+  const paths = new Set([
+    ...it.advent_media.flatMap((m) => [m.path, m.poster_path]).filter(Boolean),
+    ...(listed ?? []).map((o) => `${folder}/${o.name}`), // restes d'un envoi interrompu
+  ]);
+  if (paths.size) {
+    const { error } = await bucket.remove([...paths]);
+    if (error) throw error;
+  }
+  await must(sb.from('advent_items').delete().eq('id', it.id));
+  return `Case du ${caseName(it)} supprimée.`;
+}
+
+// Un fichier lâché à côté d'une zone d'envoi ne doit pas remplacer la page.
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => e.preventDefault());
 
 // Quitter la page pendant un envoi l'interromprait (il reprendra au prochain essai).
 addEventListener('beforeunload', (e) => { if (Object.keys(state.uploads).length) e.preventDefault(); });

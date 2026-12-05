@@ -79,7 +79,7 @@ insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-4000-a000-00000000000f', 'fanny@example.test', '{"display_name":"Fanny","invite_code":"MAUVAIS-CODE-0000"}');
 
 select pg_temp.check(
-  (select count(*) from public.profiles where email like '%@example.test') = 5,
+  (select count(*) from public.profiles where id::text like '00000000-0000-4000-a000-%') = 5,
   'trigger : un profil créé par inscription');
 select pg_temp.check(
   (select display_name from public.profiles where id = '00000000-0000-4000-a000-00000000000c') = 'Chloé',
@@ -103,11 +103,7 @@ insert into public.assignments (event_id, version, giver_id, receiver_id) values
   ('00000000-0000-4000-a000-0000000000e1', 1, '00000000-0000-4000-a000-00000000000c', '00000000-0000-4000-a000-00000000000d'),
   ('00000000-0000-4000-a000-0000000000e1', 1, '00000000-0000-4000-a000-00000000000d', '00000000-0000-4000-a000-00000000000a');
 update public.events set status = 'drawn', draw_version = 1, invites_open = false where id = '00000000-0000-4000-a000-0000000000e1';
-insert into public.videos (event_id, user_id, path, size, mime) values
-  ('00000000-0000-4000-a000-0000000000e1', '00000000-0000-4000-a000-00000000000b',
-   '00000000-0000-4000-a000-0000000000e1/00000000-0000-4000-a000-00000000000b.mp4', 1000, 'video/mp4'),
-  ('00000000-0000-4000-a000-0000000000e1', '00000000-0000-4000-a000-00000000000c',
-   '00000000-0000-4000-a000-0000000000e1/00000000-0000-4000-a000-00000000000c.mp4', 1000, 'video/mp4');
+-- Anciennes vidéos personnelles (<event>/<user>.mp4) : réservées à l'admin depuis le calendrier.
 insert into storage.objects (bucket_id, name) values
   ('videos', '00000000-0000-4000-a000-0000000000e1/00000000-0000-4000-a000-00000000000b.mp4'),
   ('videos', '00000000-0000-4000-a000-0000000000e1/00000000-0000-4000-a000-00000000000c.mp4');
@@ -119,7 +115,7 @@ select pg_temp.check(pg_temp.n('select 1 from public.events') = -1, 'anon : even
 select pg_temp.check(pg_temp.n('select 1 from public.participants') = -1, 'anon : participants refusé');
 select pg_temp.check(pg_temp.n('select 1 from public.exclusions') = -1, 'anon : exclusions refusé');
 select pg_temp.check(pg_temp.n('select 1 from public.assignments') = -1, 'anon : assignments refusé');
-select pg_temp.check(pg_temp.n('select 1 from public.videos') = -1, 'anon : videos refusé');
+select pg_temp.check(to_regclass('public.videos') is null, 'table videos supprimée (vidéos dans le calendrier)');
 select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'$$) <= 0,
   'anon : aucun objet du bucket videos visible');
 select pg_temp.throws($$select * from public.my_assignment('00000000-0000-4000-a000-0000000000e1')$$,
@@ -150,12 +146,11 @@ select pg_temp.check(pg_temp.n('select 1 from public.profiles') = 1, 'Bruno : ne
 select pg_temp.check(pg_temp.n('select 1 from public.participants') = 1, 'Bruno : ne voit que sa ligne participant');
 select pg_temp.check(pg_temp.n('select 1 from public.events') = 1, 'Bruno : voit son événement, pas E2');
 select pg_temp.check(pg_temp.n('select 1 from public.exclusions') = 0, 'Bruno : aucune exclusion visible');
-select pg_temp.check(pg_temp.n('select 1 from public.videos') = 1, 'Bruno : voit la ligne de sa vidéo seulement');
 select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'
-  and name = '00000000-0000-4000-a000-0000000000e1/00000000-0000-4000-a000-00000000000b.mp4'$$) = 1,
-  'Storage : Bruno voit sa vidéo');
-select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'$$) = 1,
-  'Storage : Bruno ne voit pas la vidéo de Chloé');
+  and name = '00000000-0000-4000-a000-0000000000e1/00000000-0000-4000-a000-00000000000b.mp4'$$) = 0,
+  'Storage : Bruno ne lit plus son ancienne vidéo personnelle');
+select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'$$) = 0,
+  'Storage : Bruno ne voit aucun fichier hors calendrier');
 select pg_temp.throws($$insert into storage.objects (bucket_id, name)
   values ('videos', '00000000-0000-4000-a000-0000000000e1/pirate.mp4')$$, '42501', 'Storage : Bruno ne dépose pas de vidéo');
 select pg_temp.lives($$update public.participants set wishes = 'Un bon livre'
@@ -217,18 +212,19 @@ select pg_temp.check(pg_temp.n('select 1 from public.assignments') = -1,
 -- Comptes limités aux données du test : la base réelle peut déjà avoir des comptes.
 select pg_temp.check(pg_temp.n($$select 1 from public.participants where event_id in
   ('00000000-0000-4000-a000-0000000000e1', '00000000-0000-4000-a000-0000000000e2')$$) = 5, 'Alice (admin) : voit tous les participants');
-select pg_temp.check(pg_temp.n($$select 1 from public.profiles where email like '%@example.test'$$) = 5, 'Alice (admin) : voit tous les profils');
+select pg_temp.check(pg_temp.n($$select 1 from public.profiles where id::text like '00000000-0000-4000-a000-%'$$) = 5, 'Alice (admin) : voit tous les profils');
 select pg_temp.check(
   (select receiver_name from public.my_assignment('00000000-0000-4000-a000-0000000000e1')) = 'Bruno M.',
   'Alice (admin participante) : my_assignment renvoie son destinataire, prénom à jour');
 select pg_temp.check(
-  (select approved_count = 4 and assigned_count = 4 and opened_count = 1 and videos_count = 2
+  (select approved_count = 4 and assigned_count = 4 and opened_count = 1 and items_count = 0
           and opened_user_ids = array['00000000-0000-4000-a000-00000000000b']::uuid[]
           and cardinality(unassigned_user_ids) = 0
      from public.draw_progress('00000000-0000-4000-a000-0000000000e1')),
   'Alice (admin) : draw_progress donne les compteurs');
-select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'$$) = 2,
-  'Storage : l''admin voit toutes les vidéos');
+select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'
+  and name like '00000000-0000-4000-a000-0000000000e1/%'$$) = 2,
+  'Storage : l''admin voit les anciens fichiers');
 select pg_temp.lives($$insert into storage.objects (bucket_id, name)
   values ('videos', '00000000-0000-4000-a000-0000000000e1/00000000-0000-4000-a000-00000000000d.mp4')$$,
   'Storage : l''admin dépose une vidéo');
@@ -249,7 +245,6 @@ select pg_temp.check(
   'reveal_at futur : destinataire masqué');
 select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'$$) = 0,
   'reveal_at futur : vidéo masquée');
-select pg_temp.check(pg_temp.n('select 1 from public.videos') = 0, 'reveal_at futur : ligne vidéo masquée');
 select pg_temp.throws($$select public.mark_opened('00000000-0000-4000-a000-0000000000e1')$$,
   'P0002', 'reveal_at futur : mark_opened refusé');
 
@@ -259,8 +254,8 @@ select pg_temp.login('00000000-0000-4000-a000-00000000000c');
 select pg_temp.check(
   (select count(*) from public.my_assignment('00000000-0000-4000-a000-0000000000e1')) = 1,
   'reveal_at passé : destinataire visible');
-select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'$$) = 1,
-  'reveal_at passé : vidéo visible');
+select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'$$) = 0,
+  'reveal_at passé : l''ancienne vidéo reste réservée à l''admin');
 
 select pg_temp.as_owner();
 update public.events set status = 'locked', reveal_at = null where id = '00000000-0000-4000-a000-0000000000e1';

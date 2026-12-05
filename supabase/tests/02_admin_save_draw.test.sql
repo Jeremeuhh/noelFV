@@ -171,7 +171,7 @@ insert into public.participants (event_id, user_id, approved) values
 insert into public.exclusions (event_id, giver_id, receiver_id)
 select '00000000-0000-4000-a000-0000000000e1', '00000000-0000-4000-a000-000000000011', p.user_id
 from public.participants p
-where p.approved and p.user_id <> '00000000-0000-4000-a000-000000000011';
+where p.event_id = '00000000-0000-4000-a000-0000000000e1' and p.approved and p.user_id <> '00000000-0000-4000-a000-000000000011';
 create temp table v2_before as
   select giver_id, receiver_id from public.assignments where version = 2;
 

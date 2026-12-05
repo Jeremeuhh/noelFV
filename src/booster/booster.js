@@ -7,6 +7,7 @@
 //   event: { title: string, date?: string /* ISO */, place?: string, budget?: string, message?: string },
 //   video: { url: string, posterUrl?: string, downloadUrl?: string, filename?: string },
 //          // null, absent ou sans url : carte « Ta vidéo arrive bientôt », sans lecteur
+//          // false : pas de carte vidéo, une seule carte (le prénom tiré)
 //   alreadyOpened?: boolean,   // true : état déjà révélé, sans animation (avec un bouton « Rejouer l'ouverture »)
 //   onOpened?: () => void      // appelé une seule fois à la fin de la première ouverture
 // }
@@ -39,6 +40,7 @@ const at = (r, fx, fy) => ({ x: (r.left + r.width * fx) / innerWidth, y: (r.top 
 export function mountBooster(container, opts = {}) {
   const recipient = opts.recipient ?? {};
   const event = opts.event ?? {};
+  const solo = opts.video === false;
   const video = opts.video?.url ? opts.video : null;
   const id = `nc-booster-${++count}`;
 
@@ -47,6 +49,10 @@ export function mountBooster(container, opts = {}) {
   root.tabIndex = -1;
   root.setAttribute('aria-label', 'Ton cadeau');
   root.innerHTML = template(id);
+  if (solo) {
+    root.classList.add('nc-booster--solo');
+    root.querySelector('.nc-card--video').remove();
+  }
   const $ = (sel) => root.querySelector(sel);
   const $$ = (sel) => [...root.querySelectorAll(sel)];
 
@@ -97,8 +103,8 @@ export function mountBooster(container, opts = {}) {
     if (video.posterUrl) $('.nc-card__poster img').src = video.posterUrl;
     else $('.nc-card__poster').remove();
   } else {
-    playBtn.remove();
-    $('.nc-card__note').remove();
+    playBtn?.remove();
+    $('.nc-card__note')?.remove();
     $('.nc-player').remove();
   }
 

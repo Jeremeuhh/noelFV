@@ -1,0 +1,290 @@
+/* Calendrier de l'Avent : grille de paquets, surimpression d'ouverture, galerie et visionneuse. */
+
+/* ---------- Grille ---------- */
+.adv-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(6.5rem, 30%), 1fr));
+  gap: var(--s3);
+}
+.adv-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-height: 100%;
+  padding: var(--s2) var(--s2) var(--s3);
+  border: 1.5px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition: transform .15s, box-shadow .15s, border-color .15s;
+}
+.adv-cell:hover { transform: translateY(-2px); box-shadow: 0 10px 18px -14px rgb(31 77 58 / .7); }
+.adv-cell:focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
+.adv-cell__art { display: block; width: 78%; aspect-ratio: 1; }
+.adv-cell__art svg { display: block; width: 100%; height: 100%; }
+.adv-cell__day { font: 400 1.2rem/1.1 var(--display); color: var(--green); }
+.adv-cell__hint { font-size: .78rem; line-height: 1.25; color: var(--muted); text-align: center; }
+
+.adv-cell--locked { cursor: default; background: #f3eee4; }
+.adv-cell--locked:hover { transform: none; box-shadow: none; }
+.adv-cell--locked .adv-cell__art { filter: grayscale(.75); opacity: .5; }
+.adv-cell__lock {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M8 10V8a4 4 0 1 1 8 0v2' fill='none' stroke='%2355625b' stroke-width='2.2'/%3E%3Crect x='5.5' y='10' width='13' height='10' rx='2' fill='%2355625b'/%3E%3C/svg%3E") center / 14px no-repeat;
+  box-shadow: 0 0 0 1.5px var(--line);
+}
+.adv-cell--empty { cursor: default; border-style: dashed; }
+.adv-cell--empty:hover { transform: none; box-shadow: none; }
+.adv-cell--empty .adv-cell__art { opacity: .7; }
+
+.adv-cell--ready {
+  border-color: var(--gold-2);
+  background: radial-gradient(circle at 50% 38%, #fff6da, var(--paper) 70%);
+  box-shadow: 0 0 0 3px rgb(233 196 106 / .45);
+}
+.adv-cell--ready .adv-cell__hint { color: var(--red); font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) {
+  .adv-cell--ready .adv-cell__art { animation: adv-wiggle 2.8s ease-in-out infinite; transform-origin: 50% 90%; }
+}
+@keyframes adv-wiggle {
+  0%, 78%, 100% { transform: rotate(0); }
+  82% { transform: rotate(-6deg); }
+  86% { transform: rotate(5deg); }
+  90% { transform: rotate(-3deg); }
+  94% { transform: rotate(2deg); }
+}
+.adv-cell--opened { background: var(--ok-bg); border-color: #cfe1d5; }
+.adv-cell--opened .adv-cell__art { opacity: .85; }
+.adv-cell--opened .adv-cell__hint { color: var(--green); font-weight: 600; }
+
+.adv-note { min-height: 1.5em; margin: var(--s3) 0 0; color: var(--muted); }
+.adv-note:empty { min-height: 0; margin: 0; }
+
+/* ---------- Surimpression d'une case ---------- */
+.adv-stage {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: var(--s4);
+  border: 0;
+  overflow: auto;
+  color: var(--paper);
+  background: radial-gradient(ellipse at 50% 30%, #2c6a50 0, var(--night) 60%, #0c2219 100%);
+}
+.adv-stage::backdrop { background: #0c2219; }
+.adv-stage__close { position: fixed; top: var(--s4); right: var(--s4); z-index: 3; }
+.adv-stage__inner {
+  position: relative;
+  max-width: 46rem;
+  min-height: calc(100dvh - 2 * var(--s4));
+  margin: 0 auto;
+  padding-top: var(--s12);
+  text-align: center;
+}
+.adv-stage__day { margin: 0; font: 600 .85rem/1.4 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--gold-2); }
+.adv-stage__title { display: block; margin: var(--s1) 0 var(--s6); font-size: clamp(1.7rem, 6vw, 2.4rem); color: var(--paper); }
+.adv-stage__title:focus { outline: none; }
+.adv-stage__hint { color: #c9d8cf; font-size: .9rem; }
+.adv-stage .warn { color: #ffd9d0; }
+
+/* Animation 2D (opening.js) */
+.adv-opening {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+}
+.adv-opening__gift {
+  width: min(62vw, 18rem);
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.adv-opening__gift svg { display: block; width: 100%; height: 100%; }
+.adv-opening__gift:focus-visible { outline: 3px solid var(--gold-2); outline-offset: 6px; border-radius: 12px; }
+.adv-opening__glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(80vw, 26rem);
+  aspect-ratio: 1;
+  margin: calc(min(80vw, 26rem) / -2) 0 0 calc(min(80vw, 26rem) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6da 0, rgb(233 196 106 / .75) 30%, rgb(233 196 106 / 0) 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+.adv-opening__tag { margin: var(--s3) 0 0; font: 400 1.6rem/1.2 var(--display); color: var(--gold-2); }
+.adv-opening__confetti { position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; }
+
+/* Galerie */
+.adv-gallery {
+  list-style: none;
+  margin: 0 0 var(--s4);
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 46%), 14rem));
+  justify-content: center;
+  gap: var(--s3);
+}
+.adv-gallery--one { grid-template-columns: minmax(0, 26rem); }
+.adv-thumb {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid rgb(255 253 248 / .25);
+  border-radius: 12px;
+  background: #0c2219;
+  cursor: zoom-in;
+  transition: transform .15s, border-color .15s;
+}
+.adv-gallery--one .adv-thumb { aspect-ratio: 4 / 3; }
+.adv-thumb:hover { transform: translateY(-2px); border-color: var(--gold-2); }
+.adv-thumb:focus-visible { outline: 3px solid var(--gold-2); outline-offset: 3px; }
+.adv-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.adv-thumb__blank { display: block; width: 100%; height: 100%; background: linear-gradient(135deg, #1f4d3a, #12301f); }
+.adv-thumb__badge, .adv-viewer__badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin: -1.5rem 0 0 -1.5rem;
+  border-radius: 50%;
+  background: rgb(255 253 248 / .92);
+  color: var(--red);
+  font-size: 1.1rem;
+  padding-left: 3px;
+  box-shadow: 0 6px 16px rgb(0 0 0 / .35);
+}
+
+/* ---------- Visionneuse ---------- */
+.adv-viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--paper);
+  background: #0b1712;
+}
+.adv-viewer[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.adv-viewer::backdrop { background: #0b1712; }
+.adv-viewer__bar, .adv-viewer__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+}
+.adv-viewer__title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.15rem;
+  color: var(--paper);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: block;
+}
+.adv-viewer__count { margin: 0; color: #c9d8cf; font-variant-numeric: tabular-nums; }
+.adv-viewer__actions { justify-content: center; flex-wrap: wrap; padding-bottom: max(var(--s4), env(safe-area-inset-bottom)); }
+.adv-viewer__status { flex-basis: 100%; min-height: 1.4em; margin: 0; text-align: center; color: #c9d8cf; font-size: .9rem; }
+.adv-viewer__status:empty { min-height: 0; }
+/* Le média tient dans la zone, quelle que soit sa taille : boîte flexible de hauteur définie. */
+.adv-viewer__stage { position: relative; min-height: 0; overflow: hidden; }
+.adv-viewer__slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--s2);
+  touch-action: pan-y;
+  user-select: none;
+}
+.adv-viewer__img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; border-radius: 6px; -webkit-user-drag: none; }
+.adv-viewer__play {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 48rem);
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 10px;
+  background: #12301f;
+  color: var(--paper);
+  cursor: pointer;
+}
+.adv-viewer__play img { width: 100%; height: 100%; object-fit: contain; }
+.adv-viewer__noposter { position: absolute; inset: 0; background: linear-gradient(135deg, #1f4d3a, #12301f); }
+.adv-viewer__play-label { position: absolute; bottom: var(--s3); left: 0; right: 0; font-weight: 600; text-shadow: 0 1px 4px rgb(0 0 0 / .6); }
+.adv-viewer__play:focus-visible { outline: 3px solid var(--gold-2); outline-offset: 3px; }
+.adv-viewer__nav {
+  position: absolute;
+  top: 50%;
+  width: 3rem;
+  height: 3rem;
+  margin-top: -1.5rem;
+  border: 0;
+  border-radius: 50%;
+  border: 1px solid rgb(255 253 248 / .35);
+  background: rgb(11 23 18 / .6);
+  color: var(--paper);
+  font: 400 2rem/1 var(--sans);
+  cursor: pointer;
+}
+.adv-viewer__nav:hover { background: rgb(11 23 18 / .85); }
+.adv-viewer__nav:focus-visible { outline: 3px solid var(--gold-2); }
+.adv-viewer__nav--prev { left: var(--s2); }
+.adv-viewer__nav--next { right: var(--s2); }
+.adv-viewer__player { position: absolute; }
+@media (max-width: 40rem) {
+  .adv-viewer__nav { top: auto; bottom: var(--s2); margin: 0; }
+}
+
+/* Boutons du site sur fond sombre */
+.adv-stage .btn.small, .adv-viewer .btn.small { background: rgb(255 253 248 / .1); color: var(--paper); border-color: rgb(255 253 248 / .4); box-shadow: none; }
+.adv-stage .btn.small:hover, .adv-viewer .btn.small:hover { background: rgb(255 253 248 / .2); }
+
+/* ---------- Page cadeau : le grand cadeau ---------- */
+.big-gift { margin-bottom: var(--s8); }
+.big-gift--pending .big-gift__title::after {
+  content: 'À ouvrir';
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--red-2);
+  color: var(--paper);
+  font: 700 .75rem/1.6 var(--sans);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.advent { margin-bottom: var(--s8); }

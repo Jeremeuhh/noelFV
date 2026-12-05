@@ -23,18 +23,19 @@ function welcome() {
     h('ol', { class: 'steps' },
       h('li', {}, h('strong', {}, 'Tu crées ton compte'), ' avec le lien d’invitation envoyé par l’organisateur.'),
       h('li', {}, h('strong', {}, 'Tu notes tes envies'), ' pour aider la personne qui te tirera.'),
-      h('li', {}, h('strong', {}, 'Le jour du tirage'), ', tu ouvres ton cadeau : un prénom et une vidéo surprise.')));
+      h('li', {}, h('strong', {}, 'En décembre'), ', ton calendrier de l’Avent débloque des vidéos et des photos, case après case. Le jour du tirage, tu ouvres le grand cadeau : le prénom de la personne à gâter.')));
 
 }
 
 function stateOf(p) {
   const ev = p.events;
   if (!p.approved) return [h('p', { class: 'muted' }, 'Inscription reçue : l’organisateur doit encore la valider.')];
+  const advent = h('a', { class: 'btn', href: `cadeau.html?e=${ev.id}` }, 'Calendrier de l’Avent');
   if (ev.status !== 'drawn') {
-    return [h('p', {}, 'Le tirage n’est pas encore fait. En attendant, note tes envies.'),
-      h('a', { class: 'btn', href: 'profil.html' }, p.wishes ? 'Modifier mes envies' : 'Noter mes envies')];
+    return [h('p', {}, 'Le tirage n’est pas encore fait. En attendant, note tes envies et ouvre les cases du calendrier.'),
+      h('div', { class: 'actions' }, h('a', { class: 'btn', href: 'profil.html' }, p.wishes ? 'Modifier mes envies' : 'Noter mes envies'), advent)];
   }
-  if (!revealed(ev)) return [h('p', {}, `Le tirage est fait ! Ton cadeau s’ouvrira ${fmtDate(ev.reveal_at)}.`)];
+  if (!revealed(ev)) return [h('p', {}, `Le tirage est fait ! Ton cadeau s’ouvrira ${fmtDate(ev.reveal_at)}.`), advent];
   return [h('a', { class: 'btn primary gift-cta', href: `cadeau.html?e=${ev.id}` }, artEl('gift', 'g-gold'), 'Ouvre ton cadeau')];
 }
 

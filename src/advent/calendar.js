@@ -1,0 +1,172 @@
+// Calendrier de l'Avent d'un participant : une grille de paquets, un par case. Une case fermée ne
+// montre que sa date (la base ne livre rien d'autre) ; disponible, elle s'ouvre avec playOpening
+// puis révèle ses photos et vidéos ; ouverte, elle se revoit à volonté.
+//
+// mountCalendar(container, { eventId, eventTitle }) -> Promise<{ destroy() }>
+import './advent.css';
+import { sb } from '../lib/supabase.js';
+import { h } from '../lib/dom.js';
+import { message } from '../lib/errors.js';
+import { dayLabel, whenLabel } from '../lib/paris.js';
+import { mediaFilename } from '../lib/media.js';
+import { giftFor, giftSvg } from '../decor/gifts.js';
+import { playOpening } from './opening.js';
+import { openViewer } from './viewer.js';
+
+const SIGNED_FOR = 6 * 3600; // secondes : de quoi revoir les médias sans recharger
+const MAX_DELAY = 2 ** 31 - 1; // plafond de setTimeout
+
+// URLs signées par lot : affichage, et téléchargement (paramètre download, hors signature).
+async function signMedia(media, base) {
+  const paths = media.flatMap((m) => [m.path, m.poster_path].filter(Boolean));
+  const { data, error } = await sb.storage.from('videos').createSignedUrls(paths, SIGNED_FOR);
+  if (error) throw error;
+  const url = Object.fromEntries((data ?? []).filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]));
+  return media.map((m, i) => {
+    const filename = mediaFilename(base, i + 1, m.mime);
+    const play = url[m.path];
+    return {
+      kind: m.kind, mime: m.mime, width: m.width, height: m.height, filename,
+      url: play, posterUrl: m.poster_path ? url[m.poster_path] : undefined,
+      downloadUrl: play && `${play}&download=${encodeURIComponent(filename)}`,
+    };
+  }).filter((m) => m.url);
+}
+
+export async function mountCalendar(container, { eventId, eventTitle = '' }) {
+  const grid = h('ol', { class: 'adv-grid' });
+  const note = h('p', { class: 'adv-note', role: 'status' });
+  container.append(grid, note);
+  let items = [];
+  let timer = 0;
+
+  async function load() {
+    const { data, error } = await sb.rpc('advent_calendar', { p_event_id: eventId });
+    if (error) {
+      note.textContent = message(error);
+      return;
+    }
+    items = (data ?? []).sort((a, b) => a.unlock_at.localeCompare(b.unlock_at));
+    draw();
+    schedule();
+  }
+
+  // Rechargement automatique au prochain déblocage (et au retour sur l'onglet).
+  function schedule() {
+    clearTimeout(timer);
+    const next = items.filter((it) => !it.unlocked).map((it) => Date.parse(it.unlock_at)).sort((a, b) => a - b)[0];
+    if (next) timer = setTimeout(load, Math.min(MAX_DELAY, Math.max(0, next - Date.now()) + 1500));
+  }
+  const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+  document.addEventListener('visibilitychange', onVisible);
+
+  function state(it) {
+    if (!it.unlocked) return 'locked';
+    if (!it.media?.length) return 'empty';
+    return it.opened_at ? 'opened' : 'ready';
+  }
+
+  function draw() {
+    const focused = document.activeElement?.dataset?.item;
+    if (!items.length) {
+      grid.replaceChildren();
+      note.textContent = 'Les cases arrivent bientôt : l’organisateur prépare le calendrier.';
+      return;
+    }
+    note.textContent = '';
+    grid.replaceChildren(...items.map((it, i) => {
+      const st = state(it);
+      const day = dayLabel(it.unlock_at);
+      const n = it.media?.length ?? 0; // case fermée : media est null
+      const hint = {
+        locked: `S’ouvre le ${whenLabel(it.unlock_at)}`,
+        empty: 'Bientôt rempli',
+        ready: 'À ouvrir',
+        opened: n > 1 ? `${n} souvenirs` : '1 souvenir',
+      }[st];
+      const btn = h('button', {
+        type: 'button', class: `adv-cell adv-cell--${st}`, 'data-item': it.id,
+        'aria-label': `${day} : ${hint}`, // fermée ou vide, elle répond quand même (date, patience)
+      });
+      const art = h('span', { class: 'adv-cell__art' });
+      art.innerHTML = giftSvg(giftFor(i), { size: null });
+      btn.append(art, h('span', { class: 'adv-cell__day' }, day), h('span', { class: 'adv-cell__hint' }, hint));
+      if (st === 'locked') btn.append(h('span', { class: 'adv-cell__lock', 'aria-hidden': 'true' }));
+      btn.addEventListener('click', () => open(it, i, btn));
+      return h('li', {}, btn);
+    }));
+    if (focused) grid.querySelector(`[data-item="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
+  function open(it, i, btn) {
+    const st = state(it);
+    if (st === 'locked') {
+      note.textContent = `Patience : cette case s’ouvre le ${whenLabel(it.unlock_at)}.`;
+      return;
+    }
+    if (st === 'empty') {
+      note.textContent = 'Cette case attend encore ses photos et vidéos : reviens un peu plus tard.';
+      return;
+    }
+    note.textContent = '';
+    reveal(it, i, btn, st === 'ready');
+  }
+
+  // Surimpression plein écran : animation d'ouverture (la première fois), puis la galerie.
+  async function reveal(it, i, btn, first) {
+    const day = dayLabel(it.unlock_at);
+    const heading = it.title || `Case du ${day}`;
+    const stage = h('div', { class: 'adv-stage__inner' });
+    const closeBtn = h('button', { type: 'button', class: 'btn small adv-stage__close' }, 'Fermer');
+    const dialog = h('dialog', { class: 'adv-stage', 'aria-label': heading }, closeBtn, stage);
+    document.body.append(dialog);
+    let busy = first;
+    dialog.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
+    closeBtn.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => { dialog.remove(); btn.focus({ preventScroll: true }); }, { once: true });
+    closeBtn.hidden = first;
+    dialog.showModal();
+
+    const signing = signMedia(it.media, `${eventTitle} ${day}`).catch((err) => err);
+    if (first) {
+      // L'ouverture est enregistrée dès le début : un rechargement pendant l'animation ne la perd pas.
+      const marking = sb.rpc('mark_advent_opened', { p_item_id: it.id });
+      await playOpening(stage, { variant: giftFor(i), label: day });
+      const { data: at, error } = await marking;
+      if (!error) it.opened_at = at;
+      busy = false;
+      closeBtn.hidden = false;
+      draw();
+    }
+    const media = await signing;
+    if (!dialog.open) return;
+    if (media instanceof Error || !media.length) {
+      stage.replaceChildren(h('h2', { class: 'adv-stage__title' }, heading),
+        h('p', { class: 'warn' }, media instanceof Error ? message(media) : 'Ces médias sont introuvables pour le moment.'));
+      return;
+    }
+    const thumbs = media.map((m, k) => {
+      const b = h('button', { type: 'button', class: `adv-thumb adv-thumb--${m.kind}`, 'aria-label': `${m.kind === 'video' ? 'Vidéo' : 'Photo'} ${k + 1} sur ${media.length}` });
+      const src = m.kind === 'image' ? m.url : m.posterUrl;
+      b.append(src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async' }) : h('span', { class: 'adv-thumb__blank' }));
+      if (m.kind === 'video') b.append(h('span', { class: 'adv-thumb__badge', 'aria-hidden': 'true' }, '▶'));
+      b.addEventListener('click', () => openViewer({ items: media, index: k, title: heading }));
+      return h('li', {}, b);
+    });
+    stage.replaceChildren(
+      h('p', { class: 'adv-stage__day' }, day),
+      h('h2', { class: 'adv-stage__title', tabindex: '-1' }, heading),
+      h('ul', { class: `adv-gallery${media.length === 1 ? ' adv-gallery--one' : ''}` }, thumbs),
+      h('p', { class: 'muted adv-stage__hint' }, 'Touche une photo ou une vidéo pour l’ouvrir en grand, la télécharger ou l’enregistrer.'));
+    stage.querySelector('.adv-stage__title').focus({ preventScroll: true });
+  }
+
+  await load();
+  return {
+    reload: load,
+    destroy() {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    },
+  };
+}

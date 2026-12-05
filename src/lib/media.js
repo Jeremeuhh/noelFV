@@ -55,7 +55,8 @@ export function mediaFilename(base, index, mime) {
 
 const toBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
 
-// Photo -> { blob, mime, width, height }, prête à envoyer. Les GIF restent tels quels (animation).
+// Photo -> { blob, mime, width, height }, prête à envoyer, sans métadonnées EXIF. Les GIF restent
+// tels quels (animation).
 // Lève une erreur au message clair si le navigateur ne sait pas décoder la photo (HEIC hors Safari).
 export async function compressImage(file, { heic = false } = {}) {
   let bitmap;
@@ -64,11 +65,13 @@ export async function compressImage(file, { heic = false } = {}) {
   } catch {
     throw Object.assign(new Error(heic ? HEIC : `« ${file.name} » est illisible : exporte la photo en JPEG puis réessaie.`), { code: 'app' });
   }
-  const { width, height } = scaleTo(bitmap.width, bitmap.height);
+  // close() remet width et height à 0 : on les garde avant.
+  const { width: bw, height: bh } = bitmap;
   if (file.type === 'image/gif') {
     bitmap.close();
-    return { blob: file, mime: 'image/gif', width: Math.min(width, 10000), height: Math.min(height, 10000) };
+    return { blob: file, mime: 'image/gif', width: Math.min(bw, 10000), height: Math.min(bh, 10000) };
   }
+  const { width, height } = scaleTo(bw, bh);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -82,9 +85,8 @@ export async function compressImage(file, { heic = false } = {}) {
     blob = await toBlob(canvas, 'image/jpeg', QUALITY);
   }
   bitmap.close();
-  // Déjà petite et déjà dans un format accepté : on garde l'original s'il est plus léger.
-  const original = !heic && EXT_OF[file.type] && width === bitmap.width && height === bitmap.height;
-  if (original && file.size <= blob.size) return { blob: file, mime: file.type, width, height };
+  // Toujours la version réencodée, même plus lourde : les métadonnées de l'original (position GPS
+  // des photos de téléphone) ne doivent pas partir chez les participants.
   return { blob, mime: blob.type, width, height };
 }
 

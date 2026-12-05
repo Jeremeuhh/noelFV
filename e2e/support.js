@@ -43,13 +43,24 @@ export function newRun(testInfo) {
     },
     async cleanup() {
       for (const id of events) {
-        const { data: files } = await db.storage.from('videos').list(id);
-        if (files?.length) await db.storage.from('videos').remove(files.map((f) => `${id}/${f.name}`));
+        const files = await storageTree(id);
+        if (files.length) await db.storage.from('videos').remove(files);
       }
       if (events.length) await db.from('events').delete().in('id', events);
       for (const id of users) await db.auth.admin.deleteUser(id);
     },
   };
+}
+
+// Tous les fichiers sous un préfixe du bucket videos (<event>/advent/<case>/…) ; un dossier n'a pas d'id.
+async function storageTree(prefix) {
+  const { data } = await db.storage.from('videos').list(prefix, { limit: 1000 });
+  const out = [];
+  for (const f of data ?? []) {
+    if (f.id) out.push(`${prefix}/${f.name}`);
+    else out.push(...await storageTree(`${prefix}/${f.name}`));
+  }
+  return out;
 }
 
 async function must(query) {
