@@ -23,10 +23,11 @@ test('accueil déconnecté : présentation et connexion', async ({ page }, testI
 
 test('inscription depuis le lien d’invitation (mail simulé)', async ({ page }, testInfo) => {
   const code = codeFor(testInfo);
-  let body;
+  let body, redirect;
   // Aucun vrai mail : la réponse de /auth/v1/signup est simulée (confirmation en attente).
   await page.route('**/auth/v1/signup**', async (route) => {
     body = route.request().postDataJSON();
+    redirect = new URL(route.request().url()).searchParams.get('redirect_to');
     await route.fulfill({ json: { id: '00000000-0000-4000-a000-000000000999', email: body.email, identities: [{}], confirmation_sent_at: new Date().toISOString() } });
   });
   await page.goto(`inscription.html#invitation=${code}`);
@@ -45,6 +46,7 @@ test('inscription depuis le lien d’invitation (mail simulé)', async ({ page }
   await expect(page.getByRole('heading', { name: 'Vérifie ta boîte mail' })).toBeVisible();
   expect(body.data).toEqual({ display_name: 'Denise', invite_code: code });
   expect(body.email).toBe('denise@example.test');
+  expect(redirect).toMatch(/\/confirmation\.html$/); // le modèle du mail construit son lien dessus
 });
 
 test('lien d’invitation périmé : avertissement', async ({ page }) => {

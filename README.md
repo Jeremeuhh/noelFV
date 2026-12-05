@@ -38,7 +38,7 @@ E2E_BASE_URL=https://jeremeuhh.github.io/noelFV/ npm run test:e2e  # mêmes parc
 npm run test:booster  # animation d'ouverture du cadeau, sur sa page de démo (ffmpeg requis)
 ```
 
-Les tests e2e tournent contre le build (`vite preview`, port 4174) et le vrai projet Supabase. Chaque fichier crée ses comptes et son Noël de test avec la clé secrète locale, puis les supprime. Aucun vrai mail ne part : l'inscription et le mot de passe oublié sont simulés.
+Les tests e2e tournent contre le build (`vite preview`, port 4174) et le vrai projet Supabase. Chaque fichier crée ses comptes et son Noël de test avec la clé secrète locale, puis les supprime. Aucun vrai mail ne part : l'inscription et le mot de passe oublié sont simulés, et les liens des mails sont créés avec `generateLink` (qui n'envoie rien) puis ouverts dans un navigateur vierge.
 
 ## Devenir organisateur
 
@@ -68,6 +68,8 @@ Une vidéo par participant, en MP4 ou MOV, 50 Mo au plus. Vise du 720p H.264 de 
 ## Mails
 
 - Les mails de confirmation et de mot de passe oublié partent par Gmail (mot de passe d'application, port 465), en français aux couleurs du site (`supabase/templates/`), 30 par heure au plus.
+- Leur lien est au format `…/confirmation.html?token_hash=…&type=email` (ou `mot-de-passe.html…&type=recovery`) : c'est la page qui vérifie le jeton. Le lien marche donc dans un autre navigateur que celui de l'inscription (inscription dans Snapchat, mail ouvert dans Gmail ou Safari), et un antivirus qui ouvre les liens à l'avance ne le consomme pas.
+- Dépannage, si le mail n'arrive pas : dans *Organiser › Participants*, le bouton *Lien de réinitialisation* crée un lien de mot de passe à usage unique (24 h) à transmettre soi-même. C'est l'Edge Function `supabase/functions/admin-reset-link`, réservée aux organisateurs ; elle n'envoie aucun mail (`npx supabase functions deploy admin-reset-link --use-api --no-verify-jwt`).
 - Les réglages sont dans `supabase/config.jsonc`. L'adresse et le mot de passe viennent de `.env.local` (`SMTP_GMAIL_USER`, `SMTP_GMAIL_APP_PASSWORD`) : charge-le avant `config push`, sinon le SMTP recevrait des valeurs vides.
 
   ```sh
@@ -95,6 +97,7 @@ Les limites qui restent :
 
 - Le tirage est calculé dans le navigateur de l'organisateur. Un organisateur qui sait se servir des outils de développement peut lire les paires à ce moment-là. Pour s'en prémunir, confie le bouton *Lancer le tirage* à quelqu'un qui ne participe pas.
 - Le propriétaire du projet Supabase peut lire toute la base depuis le tableau de bord.
+- Un organisateur peut créer un lien de mot de passe pour n'importe quel participant (dépannage), donc entrer dans son compte. Le compte ne montre pourtant que le destinataire de ce participant.
 - Une URL signée de vidéo transférée à quelqu'un marche jusqu'à son expiration (6 heures).
 
 ## Les cas délicats

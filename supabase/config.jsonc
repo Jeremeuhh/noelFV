@@ -289,8 +289,10 @@
         "sender_name": "Noël canadien"
       },
 
-      // Mails en français, aux couleurs du site. {{ .ConfirmationURL }} garde le redirect_to
-      // demandé par la page (localhost en dev, GitHub Pages en prod).
+      // Mails en français, aux couleurs du site. Lien au format {{ .RedirectTo }}?token_hash=… :
+      // la page demandée (confirmation.html, mot-de-passe.html) vérifie le jeton elle-même, donc le
+      // lien marche dans un autre navigateur que celui de l'inscription, et un antivirus qui ouvre
+      // le lien à l'avance ne le consomme pas (il faudrait exécuter le JavaScript de la page).
       "template": {
         "confirmation": {
           "subject": "Confirme ton adresse pour le Noël canadien",

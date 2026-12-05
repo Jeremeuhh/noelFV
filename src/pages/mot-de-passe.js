@@ -1,15 +1,18 @@
 // Deux étapes sur la même page : demander le lien, puis (arrivée depuis le mail) choisir le nouveau mot de passe.
+// Le lien du mail (?token_hash=…&type=recovery) est vérifié par boot, dans n'importe quel navigateur ;
+// l'organisateur peut aussi en créer un en dépannage (Organiser › Participants).
 import { boot, render } from '../lib/layout.js';
-import { sb, landingParams, pageUrl } from '../lib/supabase.js';
+import { sb, landingParams, pageUrl, verifyFromLink } from '../lib/supabase.js';
 import { h, clean, status, say, busy, field } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
 
 const params = landingParams();
-const recovery = params.get('type') === 'recovery';
 const ctx = await boot();
+const link = await verifyFromLink();
+const recovery = params.get('type') === 'recovery' || (link?.type === 'recovery' && !link.error);
 
 if (recovery && ctx.user) resetForm();
-else requestForm(params.get('error') ? 'Ce lien a expiré ou a déjà servi : demande-en un nouveau.' : '');
+else requestForm(params.get('error') || link?.error ? 'Ce lien a expiré ou a déjà servi : demande-en un nouveau.' : '');
 
 function requestForm(notice) {
   const out = status(notice, notice ? 'warn' : '');
@@ -26,7 +29,8 @@ function requestForm(notice) {
   } },
   h('p', {}, 'Indique ton email : tu recevras un lien pour choisir un nouveau mot de passe.'),
   field('email', 'Email', { type: 'email', autocomplete: 'email', inputmode: 'email', maxlength: 254, value: ctx.user?.email ?? '' }),
-  submit, out);
+  submit, out,
+  h('p', { class: 'muted' }, 'Pas de mail au bout de quelques minutes, même dans les indésirables ? Demande un lien à l’organisateur.'));
   render('Mot de passe oublié', f, h('p', {}, h('a', { href: 'connexion.html' }, 'Retour à la connexion')));
 }
 

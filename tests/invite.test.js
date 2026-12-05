@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ALPHABET, newInviteCode, normalizeInvite, inviteLink, readInvite } from '../src/lib/invite.js';
+import { ALPHABET, newInviteCode, normalizeInvite, inviteLink, inviteMessage, readInvite } from '../src/lib/invite.js';
 
 test('code : 16 caractères non ambigus en blocs de 4', () => {
   for (let i = 0; i < 200; i++) {
@@ -29,4 +29,9 @@ test('lien d’invitation : aller-retour par le fragment', () => {
   assert.equal(readInvite(new URL(link).hash), 'ABCD-EFGH-JKMN-PQRS');
   assert.equal(readInvite('#access_token=xyz'), '');
   assert.equal(readInvite(''), '');
+});
+
+test('texte de partage : le lien complet après l’accroche', () => {
+  const link = inviteLink('ABCD-EFGH-JKMN-PQRS', 'https://jeremeuhh.github.io/noelFV/');
+  assert.equal(inviteMessage(link), `🎄 Inscris-toi à notre Noël canadien : ${link}`);
 });

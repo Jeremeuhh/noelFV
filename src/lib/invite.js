@@ -18,6 +18,9 @@ export const normalizeInvite = (code) => (typeof code === 'string' ? code.replac
 
 export const inviteLink = (code, base) => `${base}inscription.html#invitation=${encodeURIComponent(code)}`;
 
+// Texte prêt à coller dans un groupe (Snapchat, WhatsApp…) depuis la feuille de partage du téléphone.
+export const inviteMessage = (link) => `🎄 Inscris-toi à notre Noël canadien : ${link}`;
+
 export function readInvite(hash) {
   const params = new URLSearchParams(String(hash || '').replace(/^#/, ''));
   return normalizeInvite(params.get('invitation') || '');

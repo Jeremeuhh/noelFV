@@ -17,3 +17,22 @@ export const pageUrl = (page = '') => new URL(`${import.meta.env.BASE_URL}${page
 
 // Paramètres du fragment (#a=1&b=2), tels qu'ils étaient à l'arrivée sur la page.
 export const landingParams = () => new URLSearchParams(landing.hash.replace(/^#/, ''));
+
+// Liens des mails au format token_hash (?token_hash=…&type=email|recovery). Le jeton n'est
+// consommé que par le JavaScript de la page : le lien marche dans n'importe quel navigateur
+// (inscription dans Snapchat, mail ouvert dans Safari ou Gmail), et les antivirus qui ouvrent
+// les liens des mails à l'avance ne le brûlent pas. Une seule vérification par chargement.
+const LINK_TYPES = ['email', 'signup', 'recovery'];
+let linked;
+export function verifyFromLink() {
+  linked ??= (async () => {
+    const q = new URLSearchParams(landing.search);
+    const tokenHash = q.get('token_hash');
+    const type = q.get('type');
+    if (!tokenHash || !LINK_TYPES.includes(type)) return null;
+    history.replaceState(null, '', location.pathname + location.hash); // le jeton ne reste pas dans l'historique
+    const { error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type });
+    return { type, error: error ?? null };
+  })();
+  return linked;
+}

@@ -1,11 +1,13 @@
-// Arrivée depuis le lien de confirmation du mail : supabase-js lit les jetons du # et ouvre la session.
+// Arrivée depuis le lien de confirmation du mail : ?token_hash=… (vérifié par boot, dans n'importe
+// quel navigateur), ou l'ancien format #access_token=… que supabase-js lit seul.
 import { boot, render } from '../lib/layout.js';
-import { sb, landingParams, pageUrl } from '../lib/supabase.js';
+import { sb, landingParams, pageUrl, verifyFromLink } from '../lib/supabase.js';
 import { h, clean, status, say, busy, field } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
 
 const params = landingParams();
 const ctx = await boot();
+const link = await verifyFromLink();
 
 if (ctx.user) {
   render('Adresse confirmée',
@@ -15,8 +17,8 @@ if (ctx.user) {
       h('div', { class: 'actions' },
         h('a', { class: 'btn primary', href: 'profil.html' }, 'Remplir mes envies'),
         h('a', { class: 'btn', href: './' }, 'Voir mes Noëls'))));
-} else if (params.get('error')) {
-  const expired = params.get('error_code') === 'otp_expired';
+} else if (params.get('error') || link?.error) {
+  const expired = params.get('error_code') === 'otp_expired' || link?.error?.code === 'otp_expired';
   const out = status();
   const submit = h('button', { type: 'submit', class: 'btn primary' }, 'Recevoir un nouveau lien');
   const f = h('form', { class: 'card', novalidate: true, onsubmit: (e) => {

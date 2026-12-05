@@ -198,3 +198,17 @@ code { background: #f1ece2; padding: .05rem .35rem; border-radius: 6px; font-siz
 .admin-list progress { flex: 1 1 8rem; height: .75rem; accent-color: var(--green); }
 .admin-list .pct { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 3.5rem; text-align: right; }
 
+
+/* ---------- Navigateur intégré (Snapchat, Instagram…) ---------- */
+.inapp {
+  display: flex; align-items: center; gap: .5rem; justify-content: space-between;
+  position: relative; z-index: 2; /* au-dessus de la neige du décor */
+  box-sizing: border-box; width: min(40rem, calc(100% - 2rem)); margin: .75rem auto 0; padding: .4rem .4rem .4rem .9rem;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+  font-size: .92rem; color: var(--muted);
+}
+.inapp .linkish { min-width: 44px; min-height: 44px; font-size: 1.3rem; line-height: 1; color: var(--muted); }
+
+/* Lien de réinitialisation créé par l'organisateur */
+.reset-box { margin: 0 0 1rem; padding: .75rem .9rem; border: 2px solid var(--gold); border-radius: 10px; background: var(--paper); }
+.reset-box p { margin: 0 0 .5rem; }

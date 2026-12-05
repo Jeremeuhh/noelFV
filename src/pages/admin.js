@@ -6,7 +6,7 @@ import { boot, render } from '../lib/layout.js';
 import { sb, pageUrl } from '../lib/supabase.js';
 import { h, clean, status, say, busy, field, copy, fmtDate, toLocalInput, fromLocalInput } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
-import { newInviteCode, inviteLink } from '../lib/invite.js';
+import { newInviteCode, inviteLink, inviteMessage } from '../lib/invite.js';
 import { planDraw } from '../lib/drawplan.js';
 import { DrawError } from '../draw.js';
 import { checkVideo, videoPath, megabytes } from '../lib/video.js';
@@ -17,7 +17,7 @@ const ctx = await boot({ auth: true, admin: true });
 // Le code d'invitation n'est gardé en base que sous forme d'empreinte : on le garde sur cet appareil.
 const codeKey = (id) => `noelfv:invitation:${id}`;
 // uploads : envois en cours par participant, gardés hors du rendu pour survivre aux rafraîchissements.
-const state = { events: [], ev: null, people: [], excl: [], videos: [], prog: null, confirmRedraw: false, uploads: {} };
+const state = { events: [], ev: null, people: [], excl: [], videos: [], prog: null, confirmRedraw: false, uploads: {}, reset: null };
 const SECTIONS = ['event', 'invite', 'people', 'excl', 'draw', 'videos'];
 const slots = Object.fromEntries(SECTIONS.map((k) => [k, h('div', { id: `bloc-${k}` })]));
 // Une zone de message par section, créée une fois pour que les lecteurs d'écran l'annoncent.
@@ -79,6 +79,15 @@ async function act(section, btn, label, run) {
   });
 }
 const must = async (query) => { const { data, error } = await query; if (error) throw error; return data; };
+
+// Erreur d'une Edge Function : son message, déjà rédigé en français, plutôt qu'un message générique.
+async function fnError(error) {
+  try {
+    const body = await error.context?.json();
+    if (body?.error) return { code: 'app', message: body.error };
+  } catch { /* corps illisible : message générique */ }
+  return error;
+}
 
 // Bouton à double clic pour les actions qu'on ne veut pas faire par mégarde. who : pour qui
 // (ajouté au nom accessible, qui suit l'état armé).
@@ -179,6 +188,9 @@ function inviteCard() {
           h('input', { id: 'inv-link', readonly: true, value: link, onfocus: (e) => e.target.select() })),
         h('div', { class: 'actions' },
           h('button', { type: 'button', class: 'btn primary', id: 'inv-copy', onclick: () => copy(link, outs.invite) }, 'Copier le lien'),
+          typeof navigator.share === 'function'
+            ? h('button', { type: 'button', class: 'btn', id: 'inv-share', onclick: () => shareText(inviteMessage(link), outs.invite) }, 'Partager')
+            : null,
           armed('Nouveau lien', 'Confirmer : l’ancien lien ne marchera plus', { class: 'btn', id: 'inv-new' }, newLink))]
       : [h('p', {}, ev.invite_code_hash
           ? 'Un lien existe, mais il n’est pas gardé sur cet appareil (la base n’en garde qu’une empreinte). Crée un nouveau lien pour le partager : l’ancien ne marchera plus.'
@@ -200,6 +212,15 @@ async function newLink(btn) {
   });
 }
 
+// Feuille de partage du téléphone (Snapchat, Messages…), avec un texte prêt à envoyer.
+async function shareText(text, out) {
+  try {
+    await navigator.share({ text });
+  } catch (e) {
+    if (e.name !== 'AbortError') say(out, 'Partage impossible ici : utilise « Copier le lien ».', 'warn');
+  }
+}
+
 async function toggleInvites(e) {
   const on = e.target.checked;
   const { error } = await sb.from('events').update({ invites_open: on }).eq('id', state.ev.id);
@@ -217,6 +238,7 @@ function peopleCard() {
   const households = [...new Set(approved.map((p) => p.household?.trim()).filter(Boolean))];
   const meIn = people.some((p) => p.user_id === ctx.user.id);
   return card('people', `Participants (${approved.length})`,
+    state.reset ? resetBox(state.reset) : null,
     pending.length ? [h('h3', {}, `En attente de validation (${pending.length})`), h('ul', { class: 'admin-list' }, pending.map(pendingRow))] : null,
     approved.length ? h('ul', { class: 'admin-list' }, approved.map(personRow)) : h('p', { class: 'muted' }, 'Personne n’est encore validé.'),
     h('datalist', { id: 'foyers' }, households.map((v) => h('option', { value: v }))),
@@ -245,10 +267,43 @@ function personRow(p) {
   const input = h('input', { id: `foyer-${p.user_id}`, list: 'foyers', maxlength: 40, placeholder: 'Foyer', value: p.household ?? '',
     'aria-label': `Foyer de ${name(p)}`, autocomplete: 'off', onchange: () => saveHousehold(p, input) });
   return h('li', {}, who(p), input,
+    h('button', { type: 'button', class: 'btn small', id: `reset-${p.user_id}`, 'aria-label': `Lien de réinitialisation : ${name(p)}`,
+      onclick: (e) => resetLink(p, e.currentTarget) }, 'Lien de réinitialisation'),
     armed('Retirer', 'Confirmer le retrait', { class: 'btn small danger', id: `out-${p.user_id}` },
       (btn) => removePerson(p, btn, state.ev.status === 'drawn'
         ? `${name(p)} est retiré. Relance le tirage pour que tout le monde ait un destinataire valide.`
         : `${name(p)} est retiré.`), name(p)));
+}
+
+// Mot de passe oublié, sans mail : l'Edge Function admin-reset-link crée un lien à usage unique
+// (24 h), que l'organisateur envoie lui-même. Aucun mail ne part.
+async function resetLink(p, btn) {
+  await act('people', btn, 'Création…', async () => {
+    const { data, error } = await sb.functions.invoke('admin-reset-link', { body: { user_id: p.user_id } });
+    if (error) throw await fnError(error);
+    state.reset = { who: name(p), link: data.link };
+    return `Lien créé pour ${name(p)}.`;
+  });
+  document.getElementById('reset-copy')?.focus();
+}
+
+function resetBox(r) {
+  const text = `Voici ton lien pour choisir un nouveau mot de passe du Noël canadien (une seule fois, pendant 24 h) : ${r.link}`;
+  return h('div', { class: 'reset-box', role: 'group', 'aria-labelledby': 'reset-title' },
+    h('p', { id: 'reset-title' }, h('strong', {}, `Lien de réinitialisation pour ${r.who}`),
+      ' : il marche une seule fois, pendant 24 heures. Envoie-le-lui en message privé.'),
+    h('div', { class: 'share' }, h('label', { for: 'reset-link' }, 'Lien à envoyer'),
+      h('input', { id: 'reset-link', readonly: true, value: r.link, onfocus: (e) => e.target.select() })),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn primary', id: 'reset-copy', onclick: () => copy(r.link, outs.people) }, 'Copier le lien'),
+      typeof navigator.share === 'function'
+        ? h('button', { type: 'button', class: 'btn', id: 'reset-share', onclick: () => shareText(text, outs.people) }, 'Partager')
+        : null,
+      h('button', { type: 'button', class: 'btn', id: 'reset-close', onclick: () => {
+        state.reset = null;
+        paint('people');
+        document.getElementById('t-people')?.focus();
+      } }, 'Fermer')));
 }
 
 function removePerson(p, btn, done) {

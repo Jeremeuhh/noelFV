@@ -36,6 +36,8 @@ export function newRun(testInfo) {
       events.push(ev.id);
       return ev;
     },
+    // Compte créé ailleurs (par exemple une inscription simulée) : supprimé avec les autres.
+    track(id) { users.push(id); },
     async join(ev, user, fields = {}) {
       await must(db.from('participants').insert({ event_id: ev.id, user_id: user.id, approved: true, ...fields }));
     },

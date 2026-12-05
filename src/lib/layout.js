@@ -1,6 +1,6 @@
 import '../style.css';
 import { GROUP } from '../config.js';
-import { sb } from './supabase.js';
+import { sb, verifyFromLink } from './supabase.js';
 import { h } from './dom.js';
 
 const app = document.getElementById('app');
@@ -35,6 +35,23 @@ function nav(user, profile) {
     : [link('connexion.html', 'Connexion')]).filter(Boolean));
 }
 
+// Navigateurs intégrés aux applis (Snapchat, Instagram, TikTok, Facebook) : la session y tient mal
+// et le lien du mail de confirmation s'ouvre dans un autre navigateur. Conseil discret, sans rien bloquer.
+const IN_APP = /Snapchat|Instagram|FBAN|FBAV|FB_IAB|FBIOS|TikTok|musical_ly|BytedanceWebview/i;
+export const inAppBrowser = (ua = navigator.userAgent) => IN_APP.test(ua);
+const IN_APP_SEEN = 'noelfv:navigateur-integre';
+
+function inAppNotice() {
+  if (!inAppBrowser() || document.querySelector('.inapp') || sessionStorage.getItem(IN_APP_SEEN)) return;
+  const bar = h('p', { class: 'inapp', role: 'note' },
+    'Pour rester connecté, ouvre le site dans Safari ou Chrome (••• → Ouvrir dans le navigateur). Tu devras te reconnecter avec ton email et ton mot de passe.',
+    h('button', { type: 'button', class: 'linkish', 'aria-label': 'Masquer ce conseil', onclick: () => {
+      sessionStorage.setItem(IN_APP_SEEN, '1');
+      bar.remove();
+    } }, '×'));
+  app.before(bar);
+}
+
 export async function signOut() {
   await sb.auth.signOut();
   location.assign('./');
@@ -43,6 +60,7 @@ export async function signOut() {
 // Prépare une page : session, profil, navigation. Avec auth, renvoie vers la connexion si besoin ;
 // avec admin, n'affiche rien d'autre qu'un refus aux non-admins (la RLS protège de toute façon).
 export async function boot({ auth = false, admin = false } = {}) {
+  await verifyFromLink(); // arrivée depuis un lien de mail : ouvre la session avant tout
   const { data: { session } } = await sb.auth.getSession();
   const user = session?.user ?? null;
   if ((auth || admin) && !user) {
@@ -55,6 +73,7 @@ export async function boot({ auth = false, admin = false } = {}) {
     profile = data;
   }
   nav(user, profile);
+  inAppNotice();
   if (admin && !profile?.is_admin) {
     render('Réservé à l’organisateur', h('p', { class: 'lead' }, 'Cette page sert à organiser le Noël. Ton compte n’y a pas accès.'),
       h('a', { class: 'btn', href: './' }, 'Retour à mes Noëls'));
