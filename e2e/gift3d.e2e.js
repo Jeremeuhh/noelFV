@@ -125,6 +125,13 @@ test('sans WebGL : rejet immédiat, repli 2D, rien de la 3D n’est télécharg�
   expect(heavy, 'ni le moteur 3D ni le modèle').toEqual([]);
 });
 
+test('WebGL émulé en logiciel (SwiftShader) : rejet « webgl » sans ?software, repli 2D', async ({ page }) => {
+  await page.goto('gift3d-demo.html?variant=pois');
+  await ended(page);
+  expect(await run(page)).toMatchObject({ result: 'rejected', reason: 'webgl', layers: 0 });
+  await expect(page.locator('.g3d-demo__reveal')).toHaveAttribute('data-mode', '2D');
+});
+
 test('prefers-reduced-motion : rejet immédiat, repli 2D', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`${DEMO}&variant=rayures`);

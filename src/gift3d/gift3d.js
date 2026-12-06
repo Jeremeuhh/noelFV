@@ -34,12 +34,18 @@ function whenAborted(signal) {
   return aborted;
 }
 
+// Rendu logiciel : Chrome ne le signale pas toujours via failIfMajorPerformanceCaveat (SwiftShader
+// passe), d'où le nom du renderer en plus. Trop lent pour l'ouverture : la 2D prend le relais.
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|software|basic render/i;
+
 function hasWebGL2(allowSoftware) {
   try {
     const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: !allowSoftware });
     if (!gl) return false;
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
     gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return true;
+    return allowSoftware || !SOFTWARE.test(renderer);
   } catch {
     return false;
   }
