@@ -66,7 +66,9 @@ Tout est dans `supabase/` : la configuration (`config.jsonc`, envoyée par `npx 
 
 ## Calendrier de l'Avent
 
-Dans *Organiser › Calendrier de l'Avent*, l'organisateur crée les cases (date et heure de déblocage, heure de Paris, titre et petit mot facultatifs), puis y glisse des photos et des vidéos, plusieurs à la fois. Il peut les réordonner, les retirer, changer la date, le titre ou le petit mot d'une case, ou la supprimer.
+Dans *Organiser › Calendrier de l'Avent*, l'organisateur crée les cases (date et heure de déblocage, heure de Paris, titre et petit mot facultatifs), puis y glisse des photos et des vidéos, plusieurs à la fois. Il peut les réordonner, les retirer, changer le titre ou le petit mot d'une case, ou la supprimer.
+
+- **Changer la date** : la date en tête de chaque case (« 7 déc. à 8 h ✎ Changer la date ») est un bouton. Un clic ouvre la date et l'heure, la case se replace dans l'ordre une fois enregistrée, et le message dit quand elle se débloque et si un mail partira. Repousser une case déjà débloquée, ou débloquer tout de suite une case fermée, demande une confirmation.
 
 - **Petit mot** : texte simple de 1000 caractères au plus, retours à la ligne compris (aucun HTML). Il s'affiche à l'ouverture de la case, au-dessus des photos, et dans le mail de la case. Il reste secret jusqu'au déblocage : la base ne le livre pas avant. Une case peut n'avoir qu'un petit mot.
 - **Mail de la case** : voir *Mails*. L'interrupteur *Prévenir par mail* (activé par défaut) le coupe pour une case ; *M'envoyer un aperçu* l'envoie à l'organisateur seul.
@@ -88,7 +90,8 @@ Dans *Organiser › Calendrier de l'Avent*, l'organisateur crée les cases (date
 - Le mail « c'est tiré » passe par l'Edge Function `supabase/functions/notify-drawn`, avec le même compte Gmail. Ses secrets et sa commande de déploiement sont en tête du fichier. Le bouton *Prévenir tout le monde par mail* apparaît quand la variable de dépôt `VITE_NOTIFY_DRAWN` vaut `on`.
 - Le mail « 🎁 Une nouvelle surprise t'attend » part tout seul au déblocage de chaque case, vers chaque participant validé : son prénom, la date et le titre de la case, le petit mot s'il y en a un, et le bouton *Découvrir ma surprise* (`cadeau.html?e=…&case=…`, qui met la case en avant). Pas de photo : la surprise reste sur le site.
   - Une tâche `pg_cron` (`notify-advent`, toutes les 5 minutes) appelle l'Edge Function `supabase/functions/notify-advent` par `pg_net`, seulement s'il y a une case à annoncer. Son URL et le secret partagé sont dans Vault, jamais dans le dépôt.
-  - Une case vide n'est annoncée qu'une fois remplie ; après un dépôt de photos ou de vidéos, le mail attend 10 minutes que l'envoi soit fini. Repousser une case à une date future la réarme.
+  - Une case vide n'est annoncée qu'une fois remplie ; après un dépôt de photos ou de vidéos, le mail attend 10 minutes que l'envoi soit fini.
+  - Changer la date : le mail part à la nouvelle date, une seule fois. Une case repoussée dans le futur est réarmée (trigger `advent_items_relock`) : même déjà annoncée, elle redevient secrète et les participants recevront à nouveau un mail à sa nouvelle date (*Repousser sans mail* coupe ce mail). Une case annoncée déplacée à une autre date passée ne renvoie rien. Si la date change pendant un envoi, la file s'arrête pour cette case et tout le monde est prévenu à la nouvelle date.
   - Pas de doublon : chaque destinataire a un statut par case, un mail commencé n'est jamais renvoyé, une erreur SMTP est retentée jusqu'à 3 fois, et une exécution interrompue reprend à la suivante. Les mails partent un par un, 2 secondes d'écart.
   - Chacun peut s'en désinscrire dans *Profil* (case *Recevoir un mail à chaque nouvelle case*) ; le bas du mail le rappelle.
   - Installation, et pour changer de secret (effacer d'abord `NOTIFY_ADVENT_SECRET` de `.env.local`) :
@@ -133,6 +136,7 @@ Les limites qui restent :
 | Couples, foyers | Même nom de foyer, ou exclusion « X n'offre pas à Y » dans un sens ou dans les deux. |
 | Tirage impossible, ou moins de 3 personnes | Message clair, rien n'est tiré. |
 | Date d'ouverture | Facultative : avant cette date, le destinataire n'est pas visible. Le calendrier suit les dates de ses propres cases. |
+| Mauvaise date pour une case | *Changer la date* en tête de la case. Déjà débloquée et repoussée : elle redevient secrète, le mail repart à la nouvelle date après confirmation. |
 | Pas de mail pour une case | Couper *Prévenir par mail* sur la case avant son déblocage. Les cases déjà débloquées à la mise en service n'ont pas eu de mail. |
 | Un participant ne veut plus de mails | Il décoche *Recevoir un mail à chaque nouvelle case* dans *Profil*. |
 
