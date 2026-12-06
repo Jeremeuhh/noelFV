@@ -25,7 +25,8 @@ if (cmd === 'build') {
     confirmation: go(readFileSync(new URL('confirmation.html', TEMPLATES), 'utf8'), 'confirmation.html'),
     'mot-de-passe': go(readFileSync(new URL('recovery.html', TEMPLATES), 'utf8'), 'mot-de-passe.html'),
     'tirage-fait': renderDrawnMail({ name: 'Camille', title: 'Noël 2026 chez Mamie', when: 'Tu pourras l’ouvrir à partir du jeudi 24 décembre 2026 à 19:00.', link: `${SITE}cadeau.html?e=6f1c2b8e-4a3d-4e9b-9c21-7d5e8f0a1b2c` }).html,
-    'calendrier-case': renderAdventMail({ name: 'Camille', title: 'Noël 2026 chez Mamie', caseTitle: 'une chanson de Noël', unlockAt: '2026-12-06T06:00:00Z', link: `${SITE}cadeau.html?e=6f1c2b8e-4a3d-4e9b-9c21-7d5e8f0a1b2c` }).html,
+    'calendrier-case': renderAdventMail({ name: 'Camille', title: 'Noël 2026 chez Mamie', caseTitle: 'Le sapin de Mamie', message: 'Ce matin, on a sorti les boules de Noël du grenier.\nRegarde qui a voulu poser l’étoile tout en haut !\n\nBonne journée, et à demain pour la suite.', unlockAt: '2026-12-06T07:00:00Z', link: `${SITE}cadeau.html?e=6f1c2b8e-4a3d-4e9b-9c21-7d5e8f0a1b2c&case=0b7d3c55-1e2f-4a8b-9c6d-5e4f3a2b1c0d` }).html,
+    'calendrier-case-sans-mot': renderAdventMail({ name: 'Camille', title: 'Noël 2026 chez Mamie', unlockAt: '2026-12-07T07:00:00Z', link: `${SITE}cadeau.html?e=6f1c2b8e-4a3d-4e9b-9c21-7d5e8f0a1b2c&case=0b7d3c55-1e2f-4a8b-9c6d-5e4f3a2b1c0d` }).html,
   };
   if (auth.confirmation !== readFileSync(new URL('confirmation.html', TEMPLATES), 'utf8').replace(/\r\n/g, '\n')) console.warn('Attention : modèles Auth pas à jour, lance `node scripts/mails.mjs build`.');
   mkdirSync(outDir, { recursive: true });

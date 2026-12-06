@@ -68,13 +68,36 @@ test('« c’est tiré » : texte saisi échappé, lien exact, version texte', (
   assert.match(renderDrawnMail({ name: ' ', title: 'T', when: '', link }).text, /^Bonjour,\n/);
 });
 
-test('case du calendrier : date à l’heure de Paris, titre de case facultatif', () => {
+test('nouvelle surprise : date à l’heure de Paris, titre et mot de la case échappés, désinscription', () => {
   // 23 h 30 UTC le 5 = 0 h 30 le 6 à Paris.
-  const m = renderAdventMail({ name: 'Léo', title: 'Noël', caseTitle: '<i>une chanson</i>', unlockAt: '2026-12-05T23:30:00Z', link: 'https://x/cadeau.html?e=1' });
-  assert.equal(m.subject, 'La case du 6 décembre est ouverte : Noël');
+  const link = 'https://x/cadeau.html?e=1&case=2';
+  const m = renderAdventMail({ name: 'Léo', title: 'Noël', caseTitle: '<i>une chanson</i>', message: 'Ligne <b>1</b>\r\nLigne 2 & fin', unlockAt: '2026-12-05T23:30:00Z', link });
+  assert.equal(m.subject, '🎁 Une nouvelle surprise t’attend (6 décembre)');
   assert.match(m.html, />6<\/div>/);
-  assert.match(m.html, /dimanche 6 décembre 2026 à 00:30/);
+  assert.match(m.html, /La case du <strong>6 décembre<\/strong>/);
   assert.match(m.html, /&#60;i&#62;une chanson/);
+  assert.match(m.html, /Ligne &#60;b&#62;1&#60;\/b&#62;<br>Ligne 2 &#38; fin/);
+  assert.doesNotMatch(m.html, /<b>1|<i>une/);
+  assert.match(m.html, />Découvrir ma surprise<\/a>/);
+  assert.equal(count(m.html, `href="${link.replace('&', '&#38;')}"`), 2);
+  assert.match(m.html, /Recevoir un mail à chaque nouvelle case.*href="https:\/\/jeremeuhh\.github\.io\/noelFV\/profil\.html"/s);
+  assert.match(m.html, /\.letter\{background:#1d3d33/); // mot de la case lisible en mode sombre
+  assert.doesNotMatch(m.html, /Aperçu|<img [^>]*videos/);
   assert.match(m.text, /une chanson/);
-  assert.doesNotMatch(renderAdventMail({ name: 'Léo', title: 'Noël', unlockAt: '2026-12-01T06:00:00Z', link: 'https://x' }).html, /Derrière la porte/);
+  assert.match(m.text, /Un petit mot glissé dans la case :\n\nLigne <b>1<\/b>\nLigne 2 & fin\n/);
+  assert.ok(m.text.includes(link) && m.text.includes('profil.html'));
+  assert.doesNotMatch(m.text, /&nbsp;|<a |<p/);
+});
+
+test('nouvelle surprise sans titre ni mot : court, donne envie ; aperçu signalé', () => {
+  const m = renderAdventMail({ name: '', title: 'Noël', unlockAt: '2026-12-01T06:00:00Z', link: 'https://x' });
+  assert.doesNotMatch(m.html, /Derrière la porte|class="letter"/);
+  assert.match(m.html, /La case du <strong>1er décembre<\/strong>.*Une surprise t’attend derrière la porte\.<\/p>/);
+  assert.match(m.html, /Viens vite voir ce qu’elle cache&nbsp;!/);
+  assert.match(m.text, /^Bonjour,\n/);
+  const p = renderAdventMail({ name: 'Léo', title: 'Noël', message: ' ', unlockAt: '2026-12-01T06:00:00Z', link: 'https://x', preview: true });
+  assert.equal(p.subject, '[Aperçu] 🎁 Une nouvelle surprise t’attend (1er décembre)');
+  assert.match(p.html, /ce mail n’est parti que vers toi/);
+  assert.doesNotMatch(p.html, /class="letter"/); // un mot vide ne fait pas de carte
+  assert.match(p.text, /^Aperçu : /);
 });

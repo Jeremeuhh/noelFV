@@ -31,11 +31,13 @@ export type MailParts = {
   heading: string;        // HTML sûr
   art?: string;           // HTML sûr, au-dessus du titre (vignette, case du calendrier)
   paragraphs: string[];   // HTML sûr
+  aside?: string;         // HTML sûr, entre les paragraphes et le bouton (le mot d'une case)
   button: { label: string; href: string }; // href déjà prêt pour un attribut (échappé ou variable Go)
   linkText?: string;      // lien de secours affiché ; href par défaut
   note?: string;          // petite ligne sous le bouton, HTML sûr
   footnote?: string;      // sous un filet doré, HTML sûr
   footer?: string;        // sous la carte, HTML sûr
+  css?: string;           // règles en plus dans le <style> d'en-tête (mode sombre d'un bloc)
 };
 
 export const img = ({ file, width, height, alt }: Img, extra = '') =>
@@ -72,7 +74,7 @@ const button = ({ label, href }: { label: string; href: string }) => `
 // Supabase Auth passe les modèles par html/template, qui supprime les commentaires HTML : les blocs
 // [if mso] n'y servent que de bonus. Le @font-face est donc dans @media screen, qu'Outlook (Word)
 // ignore ; sans cela il afficherait les titres en Times New Roman.
-const STYLE = `
+const style = (extra = '') => `
 <!--[if mso]>
 <noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript>
 <style>.serif{font-family:Georgia,serif !important;}</style>
@@ -104,7 +106,7 @@ a[x-apple-data-detectors]{color:inherit !important;text-decoration:none !importa
 [data-ogsc] .ink{color:#f4ecdc !important;}
 [data-ogsc] .soft{color:#c9c2b0 !important;}
 [data-ogsc] .h1,[data-ogsc] .lk{color:${C.goldLight} !important;}
-</style>`;
+${extra}</style>`;
 
 export function layout(m: MailParts): string {
   const linkText = m.linkText ?? m.button.href;
@@ -118,7 +120,7 @@ export function layout(m: MailParts): string {
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no">
 <meta name="color-scheme" content="light dark">
 <meta name="supported-color-schemes" content="light dark">
-<title>${escape(m.title)}</title>${STYLE}
+<title>${escape(m.title)}</title>${style(m.css ? `${m.css}\n` : '')}
 </head>
 <body class="bg" style="margin:0;padding:0;background:${C.bg};">
 ${preheader(m.preheader)}
@@ -137,7 +139,7 @@ ${preheader(m.preheader)}
           <td class="paper px" bgcolor="${C.paper}" align="center" style="background:${C.paper};padding:12px 44px 30px;text-align:center;">
             ${m.art ?? ''}
             <h1 class="h1 serif" style="margin:0 0 16px;font-family:${SERIF};font-weight:400;font-size:36px;line-height:42px;color:${C.green};">${m.heading}</h1>
-            ${m.paragraphs.map((x) => p(x)).join('\n            ')}
+            ${m.paragraphs.map((x) => p(x)).join('\n            ')}${m.aside ? `\n            ${m.aside}` : ''}
             ${button(m.button)}
             ${m.note ? `<p class="soft" style="margin:14px 0 0;font-family:${SANS};font-size:14px;line-height:21px;color:${C.muted};">${m.note}</p>` : ''}
             <p class="soft" style="margin:18px 0 0;font-family:${SANS};font-size:13px;line-height:20px;color:${C.muted};">Si le bouton ne répond pas, copie ce lien dans ton navigateur :</p>
@@ -215,14 +217,22 @@ export function renderDrawnMail({ name, title, when, link }: { name: string; tit
   return { subject: `C’est tiré : ${title}`, html, text };
 }
 
-// Nouvelle case du calendrier de l'Avent (pas encore branché). unlockAt : date ISO, affichée à
-// l'heure de Paris. caseTitle : facultatif (« Une chanson », « Un indice »…).
-export function renderAdventMail({ name, title, caseTitle, unlockAt, link }: { name: string; title: string; caseTitle?: string; unlockAt: string; link: string }): Mail {
+// « Une nouvelle surprise t'attend » (Edge Function notify-advent) : une case du calendrier vient de
+// se débloquer. unlockAt : date ISO, affichée à l'heure de Paris. caseTitle et message : facultatifs,
+// saisis par l'organisateur (texte brut : échappé, retours à la ligne gardés). Pas de photo : la
+// surprise reste sur le site. preview : aperçu envoyé à l'organisateur seul.
+export const PROFILE_URL = `${SITE}profil.html`;
+const LETTER = '#fbf3df';
+
+export function renderAdventMail({ name, title, caseTitle, message, unlockAt, link, preview = false }: {
+  name: string; title: string; caseTitle?: string | null; message?: string | null; unlockAt: string; link: string; preview?: boolean;
+}): Mail {
   const at = new Date(unlockAt);
   const paris = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', ...o }).format(at);
   const day = paris({ day: 'numeric' }), month = paris({ month: 'long' });
-  const full = paris({ dateStyle: 'full', timeStyle: 'short' });
-  const what = caseTitle?.trim() ? ` Derrière la porte&nbsp;: ${escape(caseTitle.trim())}.` : '';
+  const when = `${day === '1' ? '1er' : day} ${month}`; // « 1er décembre »
+  const what = caseTitle?.trim() ?? '';
+  const words = (message ?? '').replace(/\r\n?/g, '\n').trim();
   // La case du jour, en HTML (le chiffre reste du texte) : porte rouge, cadre doré, houx au-dessus.
   const door = `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 18px;">
   <tr><td align="center" style="padding:0 0 2px;">${img(SPOTS.holly, 'margin:0 auto;')}</td></tr>
@@ -231,16 +241,38 @@ export function renderAdventMail({ name, title, caseTitle, unlockAt, link }: { n
     <div style="font-family:${SANS};font-size:15px;line-height:20px;color:${C.cream};">${escape(month)}</div>
   </td></tr>
 </table>`;
+  // Le mot de la case, comme une carte glissée dans l'enveloppe : papier crème, liseré doré.
+  const letter = words && `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px;">
+              <tr><td class="letter" bgcolor="${LETTER}" style="background:${LETTER};border:1px solid #ecdcb4;border-left:4px solid ${C.gold};border-radius:12px;padding:16px 22px 18px;text-align:left;">
+                <p class="soft" style="margin:0 0 8px;font-family:${SANS};font-size:12px;line-height:16px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:${C.muted};">Un petit mot glissé dans la case</p>
+                <p class="ink" style="margin:0;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:18px;line-height:28px;color:${C.ink};">${escape(words).replace(/\n/g, '<br>')}</p>
+              </td></tr>
+            </table>`;
+  const intro = `La case du <strong>${escape(when)}</strong> du calendrier «&nbsp;${escape(title)}&nbsp;» vient de se débloquer.`
+    + (what ? ` Derrière la porte&nbsp;: <strong>«&nbsp;${escape(what)}&nbsp;»</strong>.` : ' Une surprise t’attend derrière la porte.');
+  const optOut = 'Tu reçois ce mail à chaque nouvelle case du calendrier. Pour ne plus le recevoir, décoche «&nbsp;Recevoir un mail à chaque nouvelle case&nbsp;» dans';
   const html = layout({
-    title: `Nouvelle case : ${title}`,
-    preheader: `La case du ${day} ${month} est ouverte.`,
+    title: 'Une nouvelle surprise t’attend',
+    preheader: `La case du ${when} du calendrier « ${title} » vient de se débloquer.`,
     art: door,
-    heading: 'Une nouvelle case est ouverte',
-    paragraphs: [escape(hello(name)), `Une nouvelle case du calendrier de «&nbsp;${escape(title)}&nbsp;» vient de s’ouvrir.${what}`],
-    button: { label: 'Ouvrir la case', href: escape(link) },
-    note: `Ouverte le ${escape(full)}.`,
+    heading: 'Une nouvelle surprise t’attend',
+    paragraphs: [escape(hello(name)), intro, ...(words ? [] : ['Viens vite voir ce qu’elle cache&nbsp;!'])],
+    aside: letter || undefined,
+    button: { label: 'Découvrir ma surprise', href: escape(link) },
+    note: preview ? '<strong>Aperçu</strong>&nbsp;: ce mail n’est parti que vers toi.' : undefined,
+    footnote: `${optOut} <a class="lk" href="${PROFILE_URL}" target="_blank" style="color:${C.green};">ton profil</a>.`,
+    css: `@media (prefers-color-scheme:dark){.letter{background:#1d3d33 !important;border-top-color:#36584a !important;border-right-color:#36584a !important;border-bottom-color:#36584a !important;}}
+[data-ogsb] .letter{background:#1d3d33 !important;border-top-color:#36584a !important;border-right-color:#36584a !important;border-bottom-color:#36584a !important;}`,
   });
-  const whatText = caseTitle?.trim() ? ` Derrière la porte : ${caseTitle.trim()}.` : '';
-  const text = `${hello(name)}\n\nUne nouvelle case du calendrier de « ${title} » vient de s’ouvrir : celle du ${day} ${month}.${whatText}\nOuverte le ${full}.\n\nOuvrir la case : ${link}\n\n-- \nLe Noël canadien\n${SITE}`;
-  return { subject: `La case du ${day} ${month} est ouverte : ${title}`, html, text };
+  const text = [
+    preview ? 'Aperçu : ce mail n’est parti que vers toi.\n\n' : '',
+    `${hello(name)}\n\n`,
+    `La case du ${when} du calendrier « ${title} » vient de se débloquer.`,
+    what ? ` Derrière la porte : « ${what} ».\n\n` : ' Une surprise t’attend derrière la porte.\n\n',
+    words ? `Un petit mot glissé dans la case :\n\n${words}\n\n` : 'Viens vite voir ce qu’elle cache !\n\n',
+    `Découvrir ma surprise : ${link}\n\n`,
+    `${optOut.replaceAll('&nbsp;', ' ')} ton profil : ${PROFILE_URL}\n\n`,
+    `-- \nLe Noël canadien\n${SITE}`,
+  ].join('');
+  return { subject: `${preview ? '[Aperçu] ' : ''}🎁 Une nouvelle surprise t’attend (${when})`, html, text };
 }
