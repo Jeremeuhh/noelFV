@@ -44,6 +44,24 @@ const wishForms = (rows ?? []).filter((p) => p.events).map((p) => {
     [p.household ? `Foyer : ${p.household}.` : '', p.approved ? '' : 'Inscription en attente de validation.'].filter(Boolean).join(' '));
 });
 
+// Mails du calendrier de l'Avent : enregistré dès qu'on coche ou décoche (lien en bas de ces mails).
+const { data: me } = await sb.from('profiles').select('advent_mail').eq('id', ctx.user.id).maybeSingle();
+const mailOut = status();
+const mailBox = h('input', { type: 'checkbox', id: 'advent-mail', checked: me?.advent_mail !== false, 'aria-describedby': 'advent-mail-aide',
+  onchange: () => {
+    const on = mailBox.checked;
+    busy(mailBox, '', async () => {
+      const { error } = await sb.from('profiles').update({ advent_mail: on }).eq('id', ctx.user.id);
+      if (error) mailBox.checked = !on;
+      say(mailOut, error ? message(error) : on ? 'Enregistré : tu recevras un mail à chaque nouvelle case.' : 'Enregistré : plus de mail pour les nouvelles cases.', error ? 'warn' : 'ok');
+    });
+  } });
+const mailCard = h('section', { class: 'card', 'aria-labelledby': 'mails-titre' },
+  h('h2', { id: 'mails-titre' }, 'Mails'),
+  h('label', { class: 'check' }, mailBox, 'Recevoir un mail à chaque nouvelle case'),
+  h('p', { class: 'hint', id: 'advent-mail-aide' }, 'Quand une case du calendrier de l’Avent se débloque, un mail te prévient qu’une nouvelle surprise t’attend.'),
+  mailOut);
+
 const passForm = saveForm('password', 'Mot de passe',
   field('password', 'Nouveau mot de passe', { type: 'password', autocomplete: 'new-password', minlength: 8 }, '8 caractères minimum.'),
   async (v) => {
@@ -56,5 +74,6 @@ render('Mon profil',
   h('p', { class: 'muted' }, `Connecté avec ${ctx.user.email}.`),
   nameForm,
   wishForms.length ? wishForms : h('p', { class: 'card' }, 'Tu n’es inscrit à aucun Noël pour l’instant.'),
+  mailCard,
   passForm,
   h('button', { type: 'button', class: 'btn danger', onclick: signOut }, 'Me déconnecter'));
