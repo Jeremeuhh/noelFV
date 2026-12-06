@@ -1,7 +1,8 @@
 // Page d'un participant pour un Noël : le calendrier de l'Avent (cases qui se débloquent en
 // décembre, avec photos et vidéos) et le grand cadeau du tirage (destinataire, envies, détails).
 // cadeau.html?e=<event_id> est le lien du mail « Le tirage est fait » : tant que le grand cadeau
-// n'est pas ouvert, il passe en tête de page.
+// n'est pas ouvert, il passe en tête de page. cadeau.html?e=<event_id>&case=<id> : lien du mail
+// « Une nouvelle surprise t'attend », qui met cette case en avant.
 import { boot, render } from '../lib/layout.js';
 import { sb } from '../lib/supabase.js';
 import { h, eventInfo, fmtDate, fmtMoney, revealed } from '../lib/dom.js';
@@ -11,7 +12,8 @@ import { mountCalendar } from '../advent/calendar.js';
 import { scene } from '../decor/art.js';
 
 const ctx = await boot({ auth: true });
-const wanted = new URLSearchParams(location.search).get('e');
+const params = new URLSearchParams(location.search);
+const wanted = params.get('e');
 const { data: rows, error } = await sb.from('participants')
   .select('approved, events (id, title, budget, event_date, place, message, status, reveal_at)')
   .eq('user_id', ctx.user.id);
@@ -36,7 +38,7 @@ async function show(ev, approved) {
     calendar);
   render(gift.pending ? 'Ton cadeau t’attend' : 'Ton Noël', title, gift.pending ? [gift.el, advent] : [advent, gift.el]);
   gift.mount?.();
-  await mountCalendar(calendar, { eventId: ev.id, eventTitle: ev.title });
+  await mountCalendar(calendar, { eventId: ev.id, eventTitle: ev.title, focusItem: params.get('case') });
 }
 
 // Le grand cadeau : { el, pending (à ouvrir : mis en tête), mount() (après insertion dans la page) }.

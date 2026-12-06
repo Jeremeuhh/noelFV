@@ -69,6 +69,17 @@
 .adv-cell--opened { background: var(--ok-bg); border-color: #cfe1d5; }
 .adv-cell--opened .adv-cell__art { opacity: .85; }
 .adv-cell--opened .adv-cell__hint { color: var(--green); font-weight: 600; }
+/* Case du lien d'un mail : soulevée, dans une lueur dorée qui respire (distincte des autres « À ouvrir »). */
+.adv-cell--spot {
+  border-color: var(--gold);
+  transform: translateY(-3px) scale(1.04);
+  box-shadow: 0 0 0 3px rgb(233 196 106 / .65), 0 0 26px 8px rgb(233 196 106 / .7);
+}
+.adv-cell--spot:focus-visible { outline-color: var(--gold-2); }
+@media (prefers-reduced-motion: no-preference) {
+  .adv-cell--spot { animation: adv-spot 1.6s ease-in-out 3; }
+}
+@keyframes adv-spot { 50% { box-shadow: 0 0 0 3px rgb(233 196 106 / .65), 0 0 38px 14px rgb(233 196 106 / .45); } }
 
 .adv-note { min-height: 1.5em; margin: var(--s3) 0 0; color: var(--muted); }
 .adv-note:empty { min-height: 0; margin: 0; }
@@ -101,6 +112,41 @@
 .adv-stage__title:focus { outline: none; }
 .adv-stage__hint { color: #c9d8cf; font-size: .9rem; }
 .adv-stage .warn { color: #ffd9d0; }
+
+/* Le petit mot de la case : une carte crème glissée dans le paquet, un peu de biais, houx en coin. */
+.adv-letter {
+  position: relative;
+  max-width: 34rem;
+  margin: 0 auto var(--s8);
+  padding: var(--s6) var(--s6) var(--s4);
+  border-radius: 6px;
+  background: #fbf3df;
+  color: var(--ink);
+  text-align: left;
+  box-shadow: inset 0 0 0 1px rgb(201 154 46 / .5), inset 0 0 0 6px #fbf3df, inset 0 0 0 7px rgb(201 154 46 / .3),
+    0 22px 40px -20px rgb(0 0 0 / .75);
+  transform: rotate(-1deg);
+}
+.adv-letter::after {
+  content: '';
+  position: absolute;
+  top: -20px;
+  right: 14px;
+  width: 64px;
+  height: 46px;
+  background: var(--holly) no-repeat center / contain;
+}
+.adv-letter__label { margin: 0 0 var(--s2); font: 700 .72rem/1.3 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.adv-letter__text {
+  margin: 0;
+  font: italic 400 1.15rem/1.65 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .adv-letter { animation: adv-letter-in .6s cubic-bezier(.2, .8, .2, 1) both; }
+}
+@keyframes adv-letter-in { from { opacity: 0; transform: translateY(14px) rotate(-3deg); } }
 
 /* Animation 2D (opening.js) */
 .adv-opening {

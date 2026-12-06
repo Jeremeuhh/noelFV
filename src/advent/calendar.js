@@ -1,8 +1,9 @@
 // Calendrier de l'Avent d'un participant : une grille de paquets, un par case. Une case fermée ne
 // montre que sa date (la base ne livre rien d'autre) ; disponible, elle s'ouvre avec playOpening
-// puis révèle ses photos et vidéos ; ouverte, elle se revoit à volonté.
+// puis révèle le petit mot de l'organisateur et ses photos et vidéos ; ouverte, elle se revoit à volonté.
 //
-// mountCalendar(container, { eventId, eventTitle }) -> Promise<{ destroy() }>
+// mountCalendar(container, { eventId, eventTitle, focusItem }) -> Promise<{ reload(), destroy() }>
+//   focusItem : id d'une case à mettre en avant (lien du mail « Une nouvelle surprise t'attend »)
 import './advent.css';
 import { sb } from '../lib/supabase.js';
 import { h } from '../lib/dom.js';
@@ -33,12 +34,18 @@ async function signMedia(media, base) {
   }).filter((m) => m.url);
 }
 
-export async function mountCalendar(container, { eventId, eventTitle = '' }) {
+// Le petit mot de la case : une carte crème, en texte brut (le CSS garde les retours à la ligne).
+const letter = (text) => h('figure', { class: 'adv-letter' },
+  h('figcaption', { class: 'adv-letter__label' }, 'Un petit mot glissé dans la case'),
+  h('p', { class: 'adv-letter__text' }, text));
+
+export async function mountCalendar(container, { eventId, eventTitle = '', focusItem = null }) {
   const grid = h('ol', { class: 'adv-grid' });
   const note = h('p', { class: 'adv-note', role: 'status' });
   container.append(grid, note);
   let items = [];
   let timer = 0;
+  let spotlight = focusItem; // mise en avant au premier affichage seulement
 
   async function load() {
     const { data, error } = await sb.rpc('advent_calendar', { p_event_id: eventId });
@@ -62,7 +69,7 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
 
   function state(it) {
     if (!it.unlocked) return 'locked';
-    if (!it.media?.length) return 'empty';
+    if (!it.media?.length && !it.message) return 'empty';
     return it.opened_at ? 'opened' : 'ready';
   }
 
@@ -82,7 +89,7 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
         locked: `S’ouvre à ${hourLabel(it.unlock_at)}`, // la date est juste au-dessus
         empty: 'Bientôt rempli',
         ready: 'À ouvrir',
-        opened: n > 1 ? `${n} souvenirs` : '1 souvenir',
+        opened: n > 1 ? `${n} souvenirs` : n ? '1 souvenir' : 'Un petit mot',
       }[st];
       const btn = h('button', {
         type: 'button', class: `adv-cell adv-cell--${st}`, 'data-item': it.id,
@@ -96,6 +103,24 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
       return h('li', {}, btn);
     }));
     if (focused) grid.querySelector(`[data-item="${focused}"]`)?.focus({ preventScroll: true });
+    if (spotlight) highlight(spotlight);
+  }
+
+  // La case du lien : halo, défilement jusqu'à elle, focus, et ce qu'on peut en faire.
+  function highlight(id) {
+    const it = items.find((x) => x.id === id);
+    const btn = it && grid.querySelector(`[data-item="${id}"]`);
+    spotlight = null;
+    if (!btn) return;
+    btn.classList.add('adv-cell--spot');
+    const smooth = matchMedia('(prefers-reduced-motion: no-preference)').matches;
+    btn.scrollIntoView({ block: 'center', behavior: smooth ? 'smooth' : 'auto' });
+    btn.focus({ preventScroll: true });
+    const st = state(it);
+    const day = dayLabel(it.unlock_at);
+    if (st === 'ready') note.textContent = `Ta surprise du ${day} t’attend : touche le paquet pour l’ouvrir.`;
+    else if (st === 'opened') note.textContent = `Tu as déjà ouvert la case du ${day} : touche-la pour la revoir.`;
+    else open(it, items.indexOf(it), btn); // fermée ou vide : la même réponse qu'au toucher
   }
 
   function open(it, i, btn) {
@@ -126,7 +151,7 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
     dialog.addEventListener('close', () => { dialog.remove(); btn.focus({ preventScroll: true }); }, { once: true });
     dialog.showModal();
 
-    const signing = signMedia(it.media, `${eventTitle} ${day}`).catch((err) => err);
+    const signing = it.media?.length ? signMedia(it.media, `${eventTitle} ${day}`).catch((err) => err) : Promise.resolve([]);
     if (first) {
       // L'ouverture est enregistrée dès le début (then : la requête part tout de suite, les requêtes
       // supabase-js ne partant qu'au premier then) : un rechargement pendant l'animation ne la perd pas.
@@ -138,9 +163,10 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
     }
     const media = await signing;
     if (!dialog.open) return;
-    if (media instanceof Error || !media.length) {
-      stage.replaceChildren(h('h2', { class: 'adv-stage__title' }, heading),
-        h('p', { class: 'warn' }, media instanceof Error ? message(media) : 'Ces médias sont introuvables pour le moment.'));
+    const words = it.message ? letter(it.message) : null;
+    if (media instanceof Error || (it.media?.length && !media.length)) {
+      stage.replaceChildren(...[h('h2', { class: 'adv-stage__title' }, heading), words,
+        h('p', { class: 'warn' }, media instanceof Error ? message(media) : 'Ces médias sont introuvables pour le moment.')].filter(Boolean));
       return;
     }
     const thumbs = media.map((m, k) => {
@@ -151,11 +177,16 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
       b.addEventListener('click', () => openViewer({ items: media, index: k, title: heading }));
       return h('li', {}, b);
     });
-    stage.replaceChildren(
+    // replaceChildren (DOM natif) écrirait « null » : seuls les nœuds présents passent.
+    stage.replaceChildren(...[
       h('p', { class: 'adv-stage__day' }, day),
       h('h2', { class: 'adv-stage__title', tabindex: '-1' }, heading),
-      h('ul', { class: `adv-gallery${media.length === 1 ? ' adv-gallery--one' : ''}` }, thumbs),
-      h('p', { class: 'muted adv-stage__hint' }, 'Touche une photo ou une vidéo pour l’ouvrir en grand, la télécharger ou l’enregistrer.'));
+      words,
+      ...(media.length ? [
+        h('ul', { class: `adv-gallery${media.length === 1 ? ' adv-gallery--one' : ''}` }, thumbs),
+        h('p', { class: 'muted adv-stage__hint' }, 'Touche une photo ou une vidéo pour l’ouvrir en grand, la télécharger ou l’enregistrer.'),
+      ] : []),
+    ].filter(Boolean));
     stage.querySelector('.adv-stage__title').focus({ preventScroll: true });
   }
 
