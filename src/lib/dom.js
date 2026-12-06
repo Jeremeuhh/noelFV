@@ -15,6 +15,9 @@ export function h(tag, attrs = {}, ...kids) {
 
 // Les saisies sont des entrées non fiables : on borne tout ce qu'on en lit.
 export const clean = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+// Texte sur plusieurs lignes (petit mot d'une case) : fins de ligne unifiées, borne en caractères
+// et non en unités UTF-16, pour ne jamais couper un emoji en deux.
+export const cleanText = (v, max) => (typeof v === 'string' ? [...v.replace(/\r\n?/g, '\n').trim()].slice(0, max).join('').trim() : '');
 
 export function status(text = '', tone = '') {
   return h('p', { class: `status ${tone}`, role: 'status', 'aria-live': 'polite' }, text);

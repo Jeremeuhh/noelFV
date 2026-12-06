@@ -1,10 +1,10 @@
 // Organisation d'un Noël : événement, lien d'invitation, participants et foyers, exclusions, tirage,
-// calendrier de l'Avent (cases datées, photos et vidéos).
+// calendrier de l'Avent (cases datées, petit mot, photos et vidéos, mail au déblocage).
 // Le tirage est calculé ici (draw.js) puis envoyé à admin_save_draw, qui le vérifie ; les paires
 // ne sont jamais affichées ni gardées.
 import { boot, render } from '../lib/layout.js';
 import { sb, pageUrl } from '../lib/supabase.js';
-import { h, clean, status, say, busy, field, copy, fmtDate, toLocalInput, fromLocalInput } from '../lib/dom.js';
+import { h, clean, cleanText, status, say, busy, field, copy, fmtDate, toLocalInput, fromLocalInput } from '../lib/dom.js';
 import { message } from '../lib/errors.js';
 import { newInviteCode, inviteLink, inviteMessage } from '../lib/invite.js';
 import { planDraw } from '../lib/drawplan.js';
@@ -56,7 +56,7 @@ async function load() {
     sb.from('exclusions').select('giver_id, receiver_id').eq('event_id', id),
     sb.rpc('draw_progress', { p_event_id: id }).single(),
     sb.from('advent_items')
-      .select('id, unlock_at, title, advent_media (id, kind, path, poster_path, size, mime, position), advent_openings (count)')
+      .select('id, unlock_at, title, message, notify, notified_at, advent_media (id, kind, path, poster_path, size, mime, position), advent_openings (count)')
       .eq('event_id', id).order('unlock_at').order('position', { referencedTable: 'advent_media' }),
   ]);
   const err = e.error || p.error || x.error || g.error || v.error;
@@ -481,6 +481,10 @@ const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif,
 const appError = (text) => Object.assign(new Error(text), { code: 'app' });
 const kindOf = (m) => (m.kind === 'video' ? 'Vidéo' : 'Photo');
 const caseName = (it) => `${dayLabel(it.unlock_at)} à ${hourLabel(it.unlock_at)}`;
+const MESSAGE_MAX = 1000;
+const MESSAGE_HINT = 'Affiché à l’ouverture de la case, au-dessus des photos, et dans le mail aux participants. Texte simple, retours à la ligne compris, 1000 caractères au plus.';
+const messageField = (id, value = '') => field(id, 'Petit mot (facultatif)',
+  { tag: 'textarea', rows: 4, maxlength: MESSAGE_MAX, value, placeholder: 'Ce matin, on a sorti les boules de Noël du grenier…' }, MESSAGE_HINT);
 
 // Date proposée pour une nouvelle case : le lendemain de la dernière, sinon aujourd'hui (Paris).
 function nextDate() {
@@ -495,7 +499,7 @@ function adventCard() {
   const approved = state.people.filter((p) => p.approved).length;
   const n = state.items.length;
   return card('advent', `Calendrier de l’Avent (${n} case${n > 1 ? 's' : ''})`,
-    h('p', { class: 'hint' }, 'Chaque case se débloque à sa date et à son heure (heure de Paris) pour tous les participants validés, avec ses photos et vidéos. Photos JPEG, PNG, WebP ou GIF, allégées dans ton navigateur ; vidéos MP4 ou MOV de 50 Mo maximum.'),
+    h('p', { class: 'hint' }, 'Chaque case se débloque à sa date et à son heure (heure de Paris) pour tous les participants validés, avec son petit mot, ses photos et ses vidéos. Au déblocage, chacun reçoit un mail « Une nouvelle surprise t’attend », sauf si tu le coupes pour la case. Photos JPEG, PNG, WebP ou GIF, allégées dans ton navigateur ; vidéos MP4 ou MOV de 50 Mo maximum.'),
     addItemForm(),
     n ? h('ol', { class: 'adv-admin' }, state.items.map((it) => itemRow(it, approved))) : h('p', { class: 'muted' }, 'Aucune case pour l’instant.'),
     handbrake);
@@ -508,8 +512,10 @@ function addItemForm() {
     const unlock = parisToIso(form['adv-date'].value, form['adv-time'].value);
     if (!unlock) return say(outs.advent, 'Choisis une date et une heure valides.', 'warn');
     const title = clean(form['adv-title'].value, 80) || null;
+    const message = cleanText(form['adv-message'].value, MESSAGE_MAX) || null;
+    const notify = form['adv-notify'].checked;
     act('advent', btn, 'Ajout…', async () => {
-      await must(sb.from('advent_items').insert({ event_id: state.ev.id, unlock_at: unlock, title }));
+      await must(sb.from('advent_items').insert({ event_id: state.ev.id, unlock_at: unlock, title, message, notify }));
       return `Case du ${whenLabel(unlock)} ajoutée : dépose-y des photos et des vidéos.`;
     });
   } },
@@ -517,6 +523,8 @@ function addItemForm() {
     field('adv-date', 'Date', { type: 'date', value: nextDate(), required: true }),
     field('adv-time', 'Heure (Paris)', { type: 'time', value: '08:00', required: true })),
   field('adv-title', 'Titre (facultatif)', { maxlength: 80, placeholder: 'Le sapin de mamie' }),
+  messageField('adv-message'),
+  h('label', { class: 'check' }, h('input', { type: 'checkbox', role: 'switch', id: 'adv-notify', checked: true }), 'Prévenir par mail au déblocage'),
   btn);
   return h('details', { class: 'more', id: 'adv-new', ...(state.items.length ? {} : { open: true }) },
     h('summary', {}, 'Nouvelle case'), form);
@@ -532,13 +540,46 @@ function itemRow(it, approved) {
     h('h3', { class: 'adv-admin__head' }, caseName(it), it.title ? h('span', { class: 'adv-admin__title' }, it.title) : null),
     h('p', { class: 'hint' },
       open ? `Débloquée · ouverte par ${opened} participant${opened > 1 ? 's' : ''} sur ${approved}` : `Se débloque le ${whenLabel(it.unlock_at)}`,
-      media.length ? '' : ' · vide : les participants la voient « bientôt remplie »'),
+      media.length || it.message ? '' : ' · vide : les participants la voient « bientôt remplie »'),
+    it.message ? h('p', { class: 'adv-admin__msg' }, it.message) : null,
+    mailLine(it, open, media.length > 0),
     media.length ? h('ol', { class: 'adv-admin__media' }, media.map((m, i) => mediaRow(it, m, i, media.length))) : null,
     ups.length ? h('ul', { class: 'adv-admin__ups' }, ups.map((u) => h('li', {}, h('span', {}, u.name), u.bar, u.text))) : null,
     dropZone(it),
-    h('details', { class: 'more' }, h('summary', {}, 'Modifier la date ou le titre'), editForm(it, date, time)),
+    h('details', { class: 'more' }, h('summary', {}, 'Modifier la date, le titre ou le petit mot'), editForm(it, date, time)),
     armed('Supprimer la case', 'Confirmer : la case et ses médias', { class: 'btn small danger', id: `cdel-${it.id}` },
       (btn) => act('advent', btn, 'Suppression…', () => dropItem(it)), `case du ${caseName(it)}`));
+}
+
+// Mail « Une nouvelle surprise t'attend » de la case : interrupteur (enregistré tout de suite), où en
+// est l'envoi, et un aperçu que seul l'organisateur reçoit.
+function mailLine(it, open, filled) {
+  const preview = h('button', { type: 'button', class: 'btn small', id: `apercu-${it.id}`, 'aria-label': `M’envoyer un aperçu du mail : case du ${caseName(it)}`,
+    onclick: (e) => act('advent', e.currentTarget, 'Envoi…', async () => {
+      const { error } = await sb.functions.invoke('notify-advent', { body: { preview: it.id } });
+      if (error) throw await fnError(error);
+      return `Aperçu du mail de la case du ${caseName(it)} envoyé à ${ctx.user.email}.`;
+    }) }, 'M’envoyer un aperçu');
+  if (it.notified_at) {
+    return h('div', { class: 'adv-admin__mail' }, h('p', { class: 'hint' }, `Mail envoyé aux participants le ${whenLabel(it.notified_at)}.`), preview);
+  }
+  const help = `notify-${it.id}-aide`;
+  const text = !it.notify ? 'Pas de mail pour cette case.'
+    : !open ? `Les participants recevront un mail le ${whenLabel(it.unlock_at)}.`
+    : filled || it.message ? 'Le mail part dans les prochaines minutes.'
+    : 'Le mail partira dès que la case aura un petit mot, une photo ou une vidéo.';
+  const sw = h('input', { type: 'checkbox', role: 'switch', id: `notify-${it.id}`, checked: it.notify, 'aria-describedby': help,
+    onchange: () => {
+      const on = sw.checked;
+      act('advent', sw, '', async () => {
+        await must(sb.from('advent_items').update({ notify: on }).eq('id', it.id));
+        return on ? `Mail activé pour la case du ${caseName(it)}.` : `Pas de mail pour la case du ${caseName(it)}.`;
+      });
+    } });
+  return h('div', { class: 'adv-admin__mail' },
+    h('label', { class: 'check' }, sw, 'Prévenir par mail'),
+    h('p', { class: 'hint', id: help }, text),
+    preview);
 }
 
 function mediaRow(it, m, i, n) {
@@ -583,8 +624,9 @@ function editForm(it, date, time) {
     const unlock = parisToIso(form[id('date')].value, form[id('time')].value);
     if (!unlock) return say(outs.advent, 'Choisis une date et une heure valides.', 'warn');
     const title = clean(form[id('title')].value, 80) || null;
+    const message = cleanText(form[id('message')].value, MESSAGE_MAX) || null;
     act('advent', btn, 'Enregistrement…', async () => {
-      await must(sb.from('advent_items').update({ unlock_at: unlock, title }).eq('id', it.id));
+      await must(sb.from('advent_items').update({ unlock_at: unlock, title, message }).eq('id', it.id));
       return `Case enregistrée : elle se débloque le ${whenLabel(unlock)}.`;
     });
   } },
@@ -592,6 +634,7 @@ function editForm(it, date, time) {
     field(id('date'), 'Date', { type: 'date', value: date, required: true }),
     field(id('time'), 'Heure (Paris)', { type: 'time', value: time, required: true })),
   field(id('title'), 'Titre (facultatif)', { maxlength: 80, value: it.title ?? '' }),
+  messageField(id('message'), it.message ?? ''),
   btn);
   return form;
 }

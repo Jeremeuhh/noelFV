@@ -339,3 +339,17 @@ code { background: #f1ece2; padding: 1px 6px; border-radius: 6px; font-size: .9e
 .adv-drop.is-over { border-color: var(--green); background: var(--tap); color: var(--green); }
 .adv-form__when { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0 var(--s3); }
 .adv-admin__item > .btn.danger { margin-top: var(--s2); }
+.adv-admin__msg {
+  margin: 0 0 var(--s3);
+  padding: var(--s2) var(--s3);
+  border-left: 3px solid var(--gold);
+  border-radius: 0 8px 8px 0;
+  background: #fbf3df;
+  font: italic 1rem/1.55 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.adv-admin__mail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin: 0 0 var(--s3); }
+.adv-admin__mail .check { margin: 0; font-weight: 600; }
+.adv-admin__mail .hint { flex: 1 1 12rem; margin: 0; }
+.adv-admin__mail .btn { width: auto; }

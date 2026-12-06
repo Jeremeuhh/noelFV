@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { message } from '../src/lib/errors.js';
-import { revealed, fmtMoney, clean, toLocalInput, fromLocalInput } from '../src/lib/dom.js';
+import { revealed, fmtMoney, clean, cleanText, toLocalInput, fromLocalInput } from '../src/lib/dom.js';
 
 test('erreurs : codes Auth traduits', () => {
   assert.equal(message({ code: 'invalid_credentials' }), 'Email ou mot de passe incorrect.');
@@ -37,4 +37,12 @@ test('dates : aller-retour datetime-local <-> timestamptz', () => {
   assert.equal(toLocalInput(iso), '2026-12-24T18:00');
   assert.equal(toLocalInput(null), '');
   assert.equal(fromLocalInput(''), null);
+});
+
+test('petit mot d’une case : lignes gardées, fins de ligne unifiées, borne en caractères', () => {
+  assert.equal(cleanText('  Bonjour\r\n\r\nà tous  \n', 1000), 'Bonjour\n\nà tous');
+  assert.equal(cleanText('   ', 1000), '');
+  assert.equal(cleanText(null, 1000), '');
+  assert.equal(cleanText('🎄'.repeat(3), 2), '🎄🎄'); // jamais un emoji coupé en deux
+  assert.equal([...cleanText('é'.repeat(1200), 1000)].length, 1000);
 });
