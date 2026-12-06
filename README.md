@@ -4,7 +4,7 @@ Une petite appli web pour organiser un Noël canadien (un Secret Santa) entre am
 
 - **Inscription** par le lien d'invitation de l'organisateur : prénom, email, mot de passe. Un mail confirme l'adresse, puis l'organisateur valide l'inscription.
 - **Organisation** (page *Organiser*) : détails du Noël, lien d'invitation, foyers et exclusions, tirage, retardataires, calendrier de l'Avent. Le tirage est calculé dans le navigateur de l'organisateur (`src/draw.js`), puis vérifié et enregistré par la base. Les paires ne s'affichent jamais.
-- **Calendrier de l'Avent** : chaque case se débloque à sa date et à son heure (heure de Paris), s'ouvre comme un paquet et révèle des photos et des vidéos communes à tous, à voir en grand, télécharger ou enregistrer sur le téléphone.
+- **Calendrier de l'Avent** : chaque case se débloque à sa date et à son heure (heure de Paris), s'ouvre comme un paquet et révèle le petit mot de l'organisateur, puis des photos et des vidéos communes à tous, à voir en grand, télécharger ou enregistrer sur le téléphone. À chaque déblocage, un mail « Une nouvelle surprise t'attend » prévient les participants.
 - **Grand cadeau** : le jour du tirage, on ouvre le paquet et on découvre à qui on offre, ses envies et les détails du Noël. Le lien du mail « Le tirage est fait » (`cadeau.html?e=…`) mène au calendrier, le grand cadeau en tête tant qu'il n'est pas ouvert.
 
 Stack : [Vite](https://vite.dev) (site multi-pages servi sous `/noelFV/`), [Supabase](https://supabase.com) (comptes, Postgres avec RLS, stockage privé des photos et vidéos, Edge Functions), GitHub Pages.
@@ -36,10 +36,11 @@ npm test           # tirage, préparation du tirage, invitations, médias, heure
 npm run test:e2e   # parcours complets dans Chromium sans fenêtre, à 375 et 1280 px
 npm run test:db    # RLS et RPC sur la base distante, dans une transaction annulée
 E2E_BASE_URL=https://jeremeuhh.github.io/noelFV/ npm run test:e2e  # mêmes parcours sur le site publié
+node scripts/test-notify.mjs  # Edge Function notify-advent déployée (mails vers des alias de l'adresse d'envoi seulement)
 npm run test:booster  # animation d'ouverture du cadeau, sur sa page de démo (ffmpeg requis)
 ```
 
-Les tests e2e tournent contre le build (`vite preview`, port 4174) et le vrai projet Supabase. Chaque fichier crée ses comptes et son Noël de test avec la clé secrète locale, puis les supprime. Aucun vrai mail ne part : l'inscription et le mot de passe oublié sont simulés, et les liens des mails sont créés avec `generateLink` (qui n'envoie rien) puis ouverts dans un navigateur vierge.
+Les tests e2e tournent contre le build (`vite preview`, port 4174) et le vrai projet Supabase. Chaque fichier crée ses comptes et son Noël de test avec la clé secrète locale, puis les supprime. Aucun vrai mail ne part : l'inscription et le mot de passe oublié sont simulés, les liens des mails sont créés avec `generateLink` (qui n'envoie rien) puis ouverts dans un navigateur vierge, et l'aperçu du mail d'une case est intercepté. Les comptes de test sont en `@example.test` : le mail des cases les saute. `e2e/calendrier3d.spec.js` et `e2e/message3d.spec.js` prennent Chromium complet (`channel: 'chromium'`) pour avoir le vrai GPU ; sans WebGL matériel, ils sont sautés.
 
 ## Devenir organisateur
 
@@ -53,18 +54,22 @@ Le lien *Organiser* apparaît après rechargement.
 
 ## Base de données
 
-Tout est dans `supabase/` : la configuration (`config.jsonc`, envoyée par `npx supabase config push`), les migrations (`npx supabase db push --remote`), les tests SQL et l'Edge Function `notify-drawn`.
+Tout est dans `supabase/` : la configuration (`config.jsonc`, envoyée par `npx supabase config push`), les migrations (`npx supabase db push --remote`), les tests SQL et les Edge Functions (`notify-drawn`, `notify-advent`, `admin-reset-link`).
 
 - `assignments` (qui offre à qui) n'a aucune policy : aucun compte, organisateur compris, ne peut la lire.
 - `my_assignment` ne renvoie que le destinataire de celui qui la demande, une fois le tirage fait et la date d'ouverture passée.
 - `admin_save_draw` refuse un tirage incomplet, où quelqu'un se tire lui-même, ou qui ne respecte pas un foyer ou une exclusion.
 - `admin_add_latecomer` insère un retardataire en ne changeant qu'un seul cadeau, de préférence un cadeau pas encore ouvert.
 - `draw_progress` donne à l'organisateur des compteurs (validés, ouverts, cases remplies), jamais de paire.
-- `advent_calendar` ne livre d'une case fermée que sa date : ni titre ni médias. Les photos et vidéos sont dans un bucket privé ; un participant validé n'obtient que celles des cases débloquées, par des URL signées valables 6 heures. `mark_advent_opened` note la première ouverture (l'organisateur voit combien ont ouvert chaque case).
+- `advent_calendar` ne livre d'une case fermée que sa date : ni titre, ni petit mot, ni médias. Les photos et vidéos sont dans un bucket privé ; un participant validé n'obtient que celles des cases débloquées, par des URL signées valables 6 heures. `mark_advent_opened` note la première ouverture (l'organisateur voit combien ont ouvert chaque case).
+- `advent_notify_claim`, `advent_notify_recipients`, `advent_notify_mark` et `advent_notify_release` forment la file du mail des cases, réservée à la clé secrète (Edge Function). `advent_notifications` garde un statut par case et par destinataire ; ni les participants ni l'organisateur ne la lisent.
 
 ## Calendrier de l'Avent
 
-Dans *Organiser › Calendrier de l'Avent*, l'organisateur crée les cases (date et heure de déblocage, heure de Paris, titre facultatif), puis y glisse des photos et des vidéos, plusieurs à la fois. Il peut les réordonner, les retirer, changer la date d'une case ou la supprimer.
+Dans *Organiser › Calendrier de l'Avent*, l'organisateur crée les cases (date et heure de déblocage, heure de Paris, titre et petit mot facultatifs), puis y glisse des photos et des vidéos, plusieurs à la fois. Il peut les réordonner, les retirer, changer la date, le titre ou le petit mot d'une case, ou la supprimer.
+
+- **Petit mot** : texte simple de 1000 caractères au plus, retours à la ligne compris (aucun HTML). Il s'affiche à l'ouverture de la case, au-dessus des photos, et dans le mail de la case. Il reste secret jusqu'au déblocage : la base ne le livre pas avant. Une case peut n'avoir qu'un petit mot.
+- **Mail de la case** : voir *Mails*. L'interrupteur *Prévenir par mail* (activé par défaut) le coupe pour une case ; *M'envoyer un aperçu* l'envoie à l'organisateur seul.
 
 - **Photos** : JPEG, PNG, WebP ou GIF. Elles sont réduites à 2560 px et réencodées dans le navigateur (WebP, sinon JPEG), ce qui retire leurs métadonnées, position GPS comprise. Les GIF restent tels quels. Une photo HEIC d'iPhone passe dans Safari ; ailleurs, un message demande de l'exporter en JPEG.
 - **Vidéos** : MP4 ou MOV, 50 Mo au plus. Vise du 720p H.264 de moins de 45 Mo. Si la vidéo est trop lourde : [HandBrake](https://handbrake.fr/), préréglage *General › Fast 720p30*, format MP4. L'envoi se fait en TUS : il reprend où il s'était arrêté si la connexion coupe. Une affiche est tirée de la première image quand le navigateur sait lire la vidéo.
@@ -81,6 +86,19 @@ Dans *Organiser › Calendrier de l'Avent*, l'organisateur crée les cases (date
   ```
 
 - Le mail « c'est tiré » passe par l'Edge Function `supabase/functions/notify-drawn`, avec le même compte Gmail. Ses secrets et sa commande de déploiement sont en tête du fichier. Le bouton *Prévenir tout le monde par mail* apparaît quand la variable de dépôt `VITE_NOTIFY_DRAWN` vaut `on`.
+- Le mail « 🎁 Une nouvelle surprise t'attend » part tout seul au déblocage de chaque case, vers chaque participant validé : son prénom, la date et le titre de la case, le petit mot s'il y en a un, et le bouton *Découvrir ma surprise* (`cadeau.html?e=…&case=…`, qui met la case en avant). Pas de photo : la surprise reste sur le site.
+  - Une tâche `pg_cron` (`notify-advent`, toutes les 5 minutes) appelle l'Edge Function `supabase/functions/notify-advent` par `pg_net`, seulement s'il y a une case à annoncer. Son URL et le secret partagé sont dans Vault, jamais dans le dépôt.
+  - Une case vide n'est annoncée qu'une fois remplie ; après un dépôt de photos ou de vidéos, le mail attend 10 minutes que l'envoi soit fini. Repousser une case à une date future la réarme.
+  - Pas de doublon : chaque destinataire a un statut par case, un mail commencé n'est jamais renvoyé, une erreur SMTP est retentée jusqu'à 3 fois, et une exécution interrompue reprend à la suivante. Les mails partent un par un, 2 secondes d'écart.
+  - Chacun peut s'en désinscrire dans *Profil* (case *Recevoir un mail à chaque nouvelle case*) ; le bas du mail le rappelle.
+  - Installation, et pour changer de secret (effacer d'abord `NOTIFY_ADVENT_SECRET` de `.env.local`) :
+
+    ```sh
+    node scripts/notify-advent-setup.mjs   # secret de .env.local -> fonction + Vault
+    npx supabase functions deploy notify-advent --use-api --no-verify-jwt --yes
+    ```
+
+  - Suivi : `select * from cron.job_run_details order by start_time desc limit 10;` et `select * from net._http_response order by created desc limit 10;`. Couper la tâche : `select cron.unschedule('notify-advent');`.
 
 ## Publier sur GitHub Pages
 
@@ -115,6 +133,8 @@ Les limites qui restent :
 | Couples, foyers | Même nom de foyer, ou exclusion « X n'offre pas à Y » dans un sens ou dans les deux. |
 | Tirage impossible, ou moins de 3 personnes | Message clair, rien n'est tiré. |
 | Date d'ouverture | Facultative : avant cette date, le destinataire n'est pas visible. Le calendrier suit les dates de ses propres cases. |
+| Pas de mail pour une case | Couper *Prévenir par mail* sur la case avant son déblocage. Les cases déjà débloquées à la mise en service n'ont pas eu de mail. |
+| Un participant ne veut plus de mails | Il décoche *Recevoir un mail à chaque nouvelle case* dans *Profil*. |
 
 ## Idées pour la suite
 
