@@ -113,7 +113,7 @@
 .g3d__mute {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
+  left: max(12px, env(safe-area-inset-left)); /* à droite se trouve le Fermer du calendrier */
   display: grid;
   place-items: center;
   width: 44px;

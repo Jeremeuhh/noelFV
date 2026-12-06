@@ -1,19 +1,55 @@
-// Ouverture d'une case du calendrier de l'Avent, en 2D : le paquet arrive, frétille, puis éclate
-// dans un halo doré et quelques confettis. La version 3D pourra remplacer ce module à contrat égal.
+// Ouverture d'une case du calendrier de l'Avent : d'abord le vrai paquet en 3D (src/gift3d, chargé à
+// la demande), sinon en 2D : le paquet arrive, frétille, puis éclate dans un halo doré et des confettis.
 //
-// export async function playOpening(stage, { variant, label, onOpened }) -> Promise<void>
+// export async function playOpening(stage, { variant, label, onOpened, signal }) -> Promise<void>
 //   stage    : élément qui reçoit l'animation (la surimpression de la case) ; rendu vide à la fin
 //   variant  : une valeur de GIFT_VARIANTS (src/decor/gifts.js)
 //   label    : étiquette du paquet, ex. « 12 déc. »
 //   onOpened : appelé une fois, à la fin ; la promesse se résout juste après
-// Mouvement réduit : simple fondu, sans confettis. Un appui sur le paquet abrège l'animation.
+//   signal   : AbortSignal facultatif ; une annulation arrête l'ouverture et rejette (signal.reason)
+// La 3D attend le geste (tirer le ruban vers le haut, ou le bouton Ouvrir). Sans WebGL 2 matériel,
+// en mouvement réduit ou si son chargement échoue, c'est la 2D : en mouvement réduit, un simple
+// fondu sans confettis ; un appui sur le paquet 2D abrège l'animation.
 import { gsap } from 'gsap';
 import confetti from 'canvas-confetti';
 import { giftSvg } from '../decor/gifts.js';
 
 const COLORS = ['#c0392b', '#e9c46a', '#2c6a50', '#fffdf8'];
 
-export async function playOpening(stage, { variant, label = '', onOpened } = {}) {
+export async function playOpening(stage, { variant, label = '', onOpened, signal } = {}) {
+  if (!(await play3D(stage, { variant, label, signal }))) await play2D(stage, { variant, label });
+  onOpened?.();
+}
+
+/** Vrai si la 3D a joué l'ouverture ; faux si elle n'est pas possible ici (la 2D prend le relais). */
+async function play3D(stage, { variant, label, signal }) {
+  // Couche fixe sur toute la vue (le stage est une colonne centrée) : lumière et confettis partout.
+  // Styles posés en CSSOM, permis par la CSP.
+  const layer = document.createElement('div');
+  layer.className = 'adv-opening3d';
+  Object.assign(layer.style, { position: 'fixed', inset: '0', zIndex: '2' });
+  stage.append(layer);
+  // La 3D attend le geste : si la surimpression se ferme avant, on arrête tout (contexte WebGL compris).
+  const stop = new AbortController();
+  const closed = () => stop.abort(new DOMException('Surimpression fermée.', 'AbortError'));
+  const dialog = stage.closest('dialog');
+  dialog?.addEventListener('close', closed);
+  signal?.addEventListener('abort', () => stop.abort(signal.reason), { signal: stop.signal });
+  try {
+    const { playGift3D } = await import('../gift3d/gift3d.js');
+    await playGift3D(layer, { variant, label, signal: stop.signal });
+    return true;
+  } catch (err) {
+    if (signal?.aborted) throw signal.reason;
+    return stop.signal.aborted; // fermée en cours de route : rien à rejouer en 2D
+  } finally {
+    dialog?.removeEventListener('close', closed);
+    stop.abort(); // retire aussi l'écoute du signal de l'appelant
+    layer.remove();
+  }
+}
+
+async function play2D(stage, { variant, label }) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const wrap = document.createElement('div');
   wrap.className = 'adv-opening';
@@ -69,5 +105,4 @@ export async function playOpening(stage, { variant, label = '', onOpened } = {})
   fire?.reset();
   tl.kill();
   wrap.remove();
-  onOpened?.();
 }

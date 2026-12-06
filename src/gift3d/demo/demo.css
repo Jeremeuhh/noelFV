@@ -47,7 +47,7 @@
   position: absolute;
   z-index: 3;
   top: max(12px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right)); /* comme le Fermer du calendrier */
 }
 
 .g3d-demo__reveal {
