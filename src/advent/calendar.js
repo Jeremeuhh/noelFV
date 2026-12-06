@@ -120,22 +120,20 @@ export async function mountCalendar(container, { eventId, eventTitle = '' }) {
     const closeBtn = h('button', { type: 'button', class: 'btn small adv-stage__close' }, 'Fermer');
     const dialog = h('dialog', { class: 'adv-stage', 'aria-label': heading }, closeBtn, stage);
     document.body.append(dialog);
-    let busy = first;
-    dialog.addEventListener('cancel', (e) => { if (busy) e.preventDefault(); });
+    // Fermer reste possible pendant l'ouverture : la 3D attend un geste, et playOpening s'arrête
+    // proprement quand la surimpression se ferme.
     closeBtn.addEventListener('click', () => dialog.close());
     dialog.addEventListener('close', () => { dialog.remove(); btn.focus({ preventScroll: true }); }, { once: true });
-    closeBtn.hidden = first;
     dialog.showModal();
 
     const signing = signMedia(it.media, `${eventTitle} ${day}`).catch((err) => err);
     if (first) {
-      // L'ouverture est enregistrée dès le début : un rechargement pendant l'animation ne la perd pas.
-      const marking = sb.rpc('mark_advent_opened', { p_item_id: it.id });
+      // L'ouverture est enregistrée dès le début (then : la requête part tout de suite, les requêtes
+      // supabase-js ne partant qu'au premier then) : un rechargement pendant l'animation ne la perd pas.
+      const marking = sb.rpc('mark_advent_opened', { p_item_id: it.id }).then((r) => r);
       await playOpening(stage, { variant: giftFor(i), label: day });
       const { data: at, error } = await marking;
       if (!error) it.opened_at = at;
-      busy = false;
-      closeBtn.hidden = false;
       draw();
     }
     const media = await signing;
