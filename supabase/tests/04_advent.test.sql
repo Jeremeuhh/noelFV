@@ -182,7 +182,7 @@ select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id =
 select pg_temp.login('00000000-0000-4000-a000-00000000000a');
 select pg_temp.check(pg_temp.n('select 1 from public.advent_items where event_id in (''00000000-0000-4000-a000-0000000000e1'', ''00000000-0000-4000-a000-0000000000e2'')') = 4, 'Alice (admin) : voit toutes les cases');
 select pg_temp.check(pg_temp.n('select 1 from public.advent_media where event_id in (''00000000-0000-4000-a000-0000000000e1'', ''00000000-0000-4000-a000-0000000000e2'')') = 5, 'Alice (admin) : voit tous les médias');
-select pg_temp.check(pg_temp.n('select 1 from public.advent_openings') = 1, 'Alice (admin) : voit les ouvertures (compteurs)');
+select pg_temp.check(pg_temp.n('select 1 from public.advent_openings o join public.advent_items i on i.id = o.item_id where i.event_id in (''00000000-0000-4000-a000-0000000000e1'', ''00000000-0000-4000-a000-0000000000e2'')') = 1, 'Alice (admin) : voit les ouvertures (compteurs)');
 select pg_temp.check(pg_temp.n($$select 1 from storage.objects where bucket_id = 'videos'
   and split_part(name, '/', 1) in ('00000000-0000-4000-a000-0000000000e1', '00000000-0000-4000-a000-0000000000e2')$$) = 6,
   'Storage : l''admin voit tous les objets, cases fermées comprises');
