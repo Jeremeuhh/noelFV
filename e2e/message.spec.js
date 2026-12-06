@@ -95,11 +95,11 @@ test('organisateur : petit mot saisi puis modifié, mail coupé ou remis, aperç
   const first = card.locator('.adv-admin__item').first();
   await expect(first.locator('.adv-admin__msg')).toHaveText('Premier jet');
   await expect(page.locator(`#notify-${open.id}-aide`)).toHaveText('Pas de mail pour cette case.');
-  await first.getByText('Modifier la date, le titre ou le petit mot').click();
+  await first.getByText('Modifier le titre ou le petit mot').click();
   await expect(page.locator(`#ed-message-${open.id}`)).toHaveValue('Premier jet');
   await page.locator(`#ed-message-${open.id}`).fill(`  ${WORDS.replace(/\n/g, '\r\n')}\n  `);
   await first.getByRole('button', { name: 'Enregistrer' }).click();
-  await expect(card).toContainText('Case enregistrée : elle se débloque le');
+  await expect(card).toContainText('enregistrée : titre et petit mot à jour.');
   expect((await itemOf(open.id)).message).toBe(WORDS);
   const msg = card.locator('.adv-admin__item').first().locator('.adv-admin__msg');
   expect(await msg.innerText()).toBe(WORDS);

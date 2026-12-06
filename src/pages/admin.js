@@ -21,7 +21,7 @@ const ctx = await boot({ auth: true, admin: true });
 const codeKey = (id) => `noelfv:invitation:${id}`;
 // uploads : envois en cours par case, gardés hors du rendu pour survivre aux rafraîchissements.
 // thumbs : URLs signées des vignettes (chemin -> URL), gardées d'un rafraîchissement à l'autre.
-const state = { events: [], ev: null, people: [], excl: [], items: [], prog: null, confirmRedraw: false, uploads: {}, thumbs: {}, reset: null };
+const state = { events: [], ev: null, people: [], excl: [], items: [], prog: null, confirmRedraw: false, uploads: {}, thumbs: {}, reset: null, dateEdit: null, dateDone: null };
 const SECTIONS = ['event', 'invite', 'people', 'excl', 'draw', 'advent'];
 const slots = Object.fromEntries(SECTIONS.map((k) => [k, h('div', { id: `bloc-${k}` })]));
 // Une zone de message par section, créée une fois pour que les lecteurs d'écran l'annoncent.
@@ -91,6 +91,7 @@ function paint(...names) {
 async function act(section, btn, label, run) {
   await busy(btn, label, async () => {
     let text, tone = 'ok';
+    state.dateDone = null;
     try { text = await run(); } catch (err) { text = err instanceof DrawError ? err.message : message(err); tone = 'warn'; }
     try { await load(); } catch (err) { text = message(err); tone = 'warn'; }
     paint();
@@ -535,25 +536,33 @@ function itemRow(it, approved) {
   const ups = state.uploads[it.id] ?? [];
   const opened = it.advent_openings?.[0]?.count ?? 0;
   const open = Date.parse(it.unlock_at) <= Date.now();
-  const { date, time } = isoToParis(it.unlock_at);
+  const editing = state.dateEdit?.id === it.id;
   return h('li', { class: 'adv-admin__item' },
-    h('h3', { class: 'adv-admin__head' }, caseName(it), it.title ? h('span', { class: 'adv-admin__title' }, it.title) : null),
+    h('h3', { class: 'adv-admin__head' },
+      h('button', { type: 'button', class: 'adv-admin__when', id: `when-${it.id}`, 'aria-expanded': String(editing), 'aria-controls': `when-form-${it.id}`,
+        onclick: () => toggleDate(it) },
+      h('span', { class: 'adv-admin__pen', 'aria-hidden': 'true' }, '✎'),
+      h('span', { class: 'adv-admin__date' }, caseName(it)),
+      h('span', { class: 'adv-admin__cta' }, 'Changer la date')),
+      it.title ? h('span', { class: 'adv-admin__title' }, it.title) : null),
+    editing ? dateForm(it) : null,
+    state.dateDone?.id === it.id ? h('p', { class: 'adv-admin__done' }, state.dateDone.text) : null,
     h('p', { class: 'hint' },
       open ? `Débloquée · ouverte par ${opened} participant${opened > 1 ? 's' : ''} sur ${approved}` : `Se débloque le ${whenLabel(it.unlock_at)}`,
       media.length || it.message ? '' : ' · vide : les participants la voient « bientôt remplie »'),
     it.message ? h('p', { class: 'adv-admin__msg' }, it.message) : null,
-    mailLine(it, open, media.length > 0),
+    mailLine(it),
     media.length ? h('ol', { class: 'adv-admin__media' }, media.map((m, i) => mediaRow(it, m, i, media.length))) : null,
     ups.length ? h('ul', { class: 'adv-admin__ups' }, ups.map((u) => h('li', {}, h('span', {}, u.name), u.bar, u.text))) : null,
     dropZone(it),
-    h('details', { class: 'more' }, h('summary', {}, 'Modifier la date, le titre ou le petit mot'), editForm(it, date, time)),
+    h('details', { class: 'more' }, h('summary', {}, 'Modifier le titre ou le petit mot'), editForm(it)),
     armed('Supprimer la case', 'Confirmer : la case et ses médias', { class: 'btn small danger', id: `cdel-${it.id}` },
       (btn) => act('advent', btn, 'Suppression…', () => dropItem(it)), `case du ${caseName(it)}`));
 }
 
 // Mail « Une nouvelle surprise t'attend » de la case : interrupteur (enregistré tout de suite), où en
 // est l'envoi, et un aperçu que seul l'organisateur reçoit.
-function mailLine(it, open, filled) {
+function mailLine(it) {
   const preview = h('button', { type: 'button', class: 'btn small', id: `apercu-${it.id}`, 'aria-label': `M’envoyer un aperçu du mail : case du ${caseName(it)}`,
     onclick: (e) => act('advent', e.currentTarget, 'Envoi…', async () => {
       const { error } = await sb.functions.invoke('notify-advent', { body: { preview: it.id } });
@@ -564,10 +573,7 @@ function mailLine(it, open, filled) {
     return h('div', { class: 'adv-admin__mail' }, h('p', { class: 'hint' }, `Mail envoyé aux participants le ${whenLabel(it.notified_at)}.`), preview);
   }
   const help = `notify-${it.id}-aide`;
-  const text = !it.notify ? 'Pas de mail pour cette case.'
-    : !open ? `Les participants recevront un mail le ${whenLabel(it.unlock_at)}.`
-    : filled || it.message ? 'Le mail part dans les prochaines minutes.'
-    : 'Le mail partira dès que la case aura un petit mot, une photo ou une vidéo.';
+  const text = mailNote(it);
   const sw = h('input', { type: 'checkbox', role: 'switch', id: `notify-${it.id}`, checked: it.notify, 'aria-describedby': help,
     onchange: () => {
       const on = sw.checked;
@@ -616,23 +622,116 @@ function dropZone(it) {
   return zone;
 }
 
-function editForm(it, date, time) {
+// Ce qu'il advient du mail de la case : coupé, déjà parti, à sa date, ou tout de suite.
+function mailNote(it) {
+  if (!it.notify) return 'Pas de mail pour cette case.';
+  if (it.notified_at) return `Mail déjà envoyé le ${whenLabel(it.notified_at)} : pas de nouveau mail.`;
+  if (Date.parse(it.unlock_at) > Date.now()) return `Les participants recevront un mail le ${whenLabel(it.unlock_at)}.`;
+  return it.message || it.advent_media?.length ? 'Le mail part dans les prochaines minutes.'
+    : 'Le mail partira dès que la case aura un petit mot, une photo ou une vidéo.';
+}
+
+// ---------- Date d'une case ----------
+// La date en tête de la case est un bouton : il ouvre ce formulaire, focus sur la date. Un changement
+// que les participants verront (case débloquée qui redevient secrète, case fermée débloquée tout de
+// suite) passe par une confirmation qui dit ce que devient le mail. Côté base, une case repoussée
+// dans le futur est réarmée (trigger advent_items_relock) : son mail repart à la nouvelle date.
+
+function toggleDate(it) {
+  const open = state.dateEdit?.id !== it.id;
+  state.dateEdit = open ? { id: it.id, ...isoToParis(it.unlock_at), confirm: null } : null;
+  state.dateDone = null;
+  paint('advent');
+  document.getElementById(open ? `dt-date-${it.id}` : `when-${it.id}`)?.focus();
+}
+
+// Ce que voient les participants si la case passe à unlock, ou null si rien ne change pour eux.
+function dateChange(it, unlock) {
+  const now = Date.now();
+  const wasOpen = Date.parse(it.unlock_at) <= now;
+  if (wasOpen === Date.parse(unlock) <= now) return null;
+  if (!wasOpen) {
+    return { yes: 'Oui, la débloquer maintenant',
+      text: `Le ${whenLabel(unlock)} est passé : la case se débloque tout de suite pour les participants. ${mailNote({ ...it, unlock_at: unlock })}` };
+  }
+  const again = it.notify && Boolean(it.notified_at);
+  return { yes: again ? 'Oui, repousser et renvoyer le mail' : 'Oui, la repousser', noMail: again,
+    text: `La case est déjà débloquée : repoussée au ${whenLabel(unlock)}, elle redevient secrète jusque-là. `
+      + (!it.notify ? 'Pas de mail : il est coupé pour cette case.'
+        : `Les participants recevront ${again ? 'à nouveau ' : ''}un mail le ${whenLabel(unlock)}.`) };
+}
+
+function dateForm(it) {
+  const ed = state.dateEdit;
+  const id = (k) => `dt-${k}-${it.id}`;
+  // Saisie gardée d'un rafraîchissement à l'autre ; la modifier retire la confirmation en cours.
+  const keep = (k) => (e) => {
+    ed[k] = e.currentTarget.value;
+    if (ed.confirm) { ed.confirm = null; paint('advent'); }
+  };
+  const btn = h('button', { type: 'submit', class: 'btn small', id: id('save') }, 'Enregistrer la date');
+  const form = h('form', { class: 'adv-form adv-admin__date-form', id: `when-form-${it.id}`, novalidate: true, 'aria-label': `Date de la case du ${caseName(it)}`,
+    onsubmit: (e) => {
+      e.preventDefault();
+      if (ed.confirm) return;
+      const unlock = parisToIso(ed.date, ed.time);
+      if (!unlock) return say(outs.advent, 'Choisis une date et une heure valides.', 'warn');
+      if (Date.parse(unlock) === Date.parse(it.unlock_at)) return say(outs.advent, `La case reste au ${whenLabel(unlock)}.`);
+      const change = dateChange(it, unlock);
+      if (!change) return saveDate(it, unlock, btn);
+      ed.confirm = { unlock, ...change };
+      paint('advent');
+      document.getElementById(id('confirm'))?.focus();
+    } },
+  h('div', { class: 'adv-form__when' },
+    field(id('date'), 'Nouvelle date', { type: 'date', value: ed.date, required: true, oninput: keep('date') }),
+    field(id('time'), 'Heure (Paris)', { type: 'time', value: ed.time, required: true, oninput: keep('time') })),
+  ed.confirm ? dateConfirm(it, ed.confirm) : h('div', { class: 'actions' }, btn,
+    h('button', { type: 'button', class: 'btn small', id: id('cancel'), onclick: () => toggleDate(it) }, 'Annuler')));
+  return form;
+}
+
+function dateConfirm(it, c) {
+  const id = (k) => `dt-${k}-${it.id}`;
+  return h('div', { class: 'confirm', role: 'group', 'aria-labelledby': id('confirm') },
+    h('p', { id: id('confirm'), tabindex: '-1' }, h('strong', {}, 'Changer la date ? '), c.text),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn small', id: id('yes'), onclick: (e) => saveDate(it, c.unlock, e.currentTarget) }, c.yes),
+      c.noMail ? h('button', { type: 'button', class: 'btn small', id: id('nomail'), onclick: (e) => saveDate(it, c.unlock, e.currentTarget, false) }, 'Repousser sans mail') : null,
+      h('button', { type: 'button', class: 'btn small', id: id('back'), onclick: () => {
+        state.dateEdit.confirm = null; paint('advent'); document.getElementById(id('date'))?.focus();
+      } }, 'Annuler')));
+}
+
+// Enregistre la date (et coupe le mail si notify = false), puis dit ce que devient la case et son
+// mail, d'après la ligne relue après le trigger.
+async function saveDate(it, unlock, btn, notify = it.notify) {
+  await act('advent', btn, 'Enregistrement…', async () => {
+    const row = await must(sb.from('advent_items').update({ unlock_at: unlock, notify }).eq('id', it.id)
+      .select('unlock_at, notify, notified_at').single());
+    state.dateEdit = null;
+    const locked = Date.parse(row.unlock_at) > Date.now();
+    const mail = locked && row.notify && it.notified_at ? `Les participants recevront à nouveau un mail le ${whenLabel(row.unlock_at)}.`
+      : mailNote({ ...it, ...row });
+    const text = `Case déplacée au ${whenLabel(row.unlock_at)} : ${locked ? 'elle se débloquera à cette date' : 'elle est débloquée'}. ${mail}`;
+    state.dateDone = { id: it.id, text };
+    return text;
+  });
+  document.getElementById(`when-${it.id}`)?.focus();
+}
+
+function editForm(it) {
   const id = (k) => `ed-${k}-${it.id}`;
   const btn = h('button', { type: 'submit', class: 'btn small', id: id('save') }, 'Enregistrer');
   const form = h('form', { class: 'adv-form', novalidate: true, onsubmit: (e) => {
     e.preventDefault();
-    const unlock = parisToIso(form[id('date')].value, form[id('time')].value);
-    if (!unlock) return say(outs.advent, 'Choisis une date et une heure valides.', 'warn');
     const title = clean(form[id('title')].value, 80) || null;
     const message = cleanText(form[id('message')].value, MESSAGE_MAX) || null;
     act('advent', btn, 'Enregistrement…', async () => {
-      await must(sb.from('advent_items').update({ unlock_at: unlock, title, message }).eq('id', it.id));
-      return `Case enregistrée : elle se débloque le ${whenLabel(unlock)}.`;
+      await must(sb.from('advent_items').update({ title, message }).eq('id', it.id));
+      return `Case du ${caseName(it)} enregistrée : titre et petit mot à jour.`;
     });
   } },
-  h('div', { class: 'adv-form__when' },
-    field(id('date'), 'Date', { type: 'date', value: date, required: true }),
-    field(id('time'), 'Heure (Paris)', { type: 'time', value: time, required: true })),
   field(id('title'), 'Titre (facultatif)', { maxlength: 80, value: it.title ?? '' }),
   messageField(id('message'), it.message ?? ''),
   btn);

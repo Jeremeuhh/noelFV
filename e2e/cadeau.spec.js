@@ -108,10 +108,10 @@ test('admin : cases en heure de Paris, photos allégées, vidéo en TUS, refus c
   await expect(first.getByRole('button', { name: 'Monter : Vidéo 1' })).toBeDisabled();
 
   // Titre modifié ; deux photos dans la case fermée, puis une retirée (fichier compris).
-  await first.getByText('Modifier la date, le titre ou le petit mot').click();
+  await first.getByText('Modifier le titre ou le petit mot').click();
   await first.getByLabel('Titre (facultatif)').fill('Le sapin de mamie');
   await first.getByRole('button', { name: 'Enregistrer' }).click();
-  await expect(card).toContainText('Case enregistrée');
+  await expect(card).toContainText('enregistrée : titre et petit mot à jour.');
   const second = card.locator('.adv-admin__item').nth(1);
   await second.locator('input[type=file]').setInputFiles([
     { name: 'a.png', mimeType: 'image/png', buffer: photo }, { name: 'b.png', mimeType: 'image/png', buffer: photo }]);
