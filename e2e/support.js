@@ -1,6 +1,6 @@
 // Données de test e2e : comptes confirmés d'office (aucun mail ne part) et événements jetables,
 // créés avec la clé secrète de .env.local. Ce fichier ne tourne qu'en local, jamais dans le bundle.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { expect } from '@playwright/test';
 
@@ -75,4 +75,28 @@ export async function login(page, user, path = 'connexion.html') {
   await page.getByLabel('Mot de passe', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Me connecter' }).click();
   await expect(page.getByRole('button', { name: 'Déconnexion' })).toBeVisible();
+}
+
+// « Photos » de Noël pour les cases : une scène dessinée puis capturée par le navigateur (vrais PNG
+// 640 × 480), plus parlantes qu'un pixel dans les captures. scenes : [[emoji, couleur, couleur], …].
+export async function samplePhotos(browser, scenes) {
+  const ctx = await browser.newContext({ viewport: { width: 640, height: 480 } });
+  const page = await ctx.newPage();
+  const out = [];
+  for (const [emoji, from, to] of scenes) {
+    await page.setContent(`<body style="margin:0;height:100vh;display:grid;place-items:center;font-size:250px;background:radial-gradient(circle at 35% 30%,${from},${to} 75%)">${emoji}</body>`);
+    out.push(await page.screenshot());
+  }
+  await ctx.close();
+  return out;
+}
+
+// Une image PNG dans une case, comme après un dépôt depuis l'admin (Storage, puis advent_media).
+export async function addPhoto(eventId, itemId, png, position = 0, size = { width: 640, height: 480 }) {
+  const id = randomUUID();
+  const path = `${eventId}/advent/${itemId}/${id}.png`;
+  const up = await db.storage.from('videos').upload(path, png, { contentType: 'image/png' });
+  if (up.error) throw up.error;
+  await must(db.from('advent_media').insert({ id, item_id: itemId, event_id: eventId, kind: 'image', path, size: png.length, mime: 'image/png', position, ...size }));
+  return path;
 }
