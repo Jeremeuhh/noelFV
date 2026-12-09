@@ -200,21 +200,108 @@ export const authTemplates = (): Record<'confirmation' | 'recovery', string> => 
 
 export type Mail = { subject: string; html: string; text: string };
 const hello = (name: string) => (name.trim() ? `Bonjour ${name.trim()},` : 'Bonjour,');
+// Texte saisi : fins de ligne normalisées, blancs autour retirés.
+const plain = (s?: string | null) => (s ?? '').replace(/\r\n?/g, '\n').trim();
 
-// « C'est tiré » (notify-drawn). when : phrase déjà formée (« Tu peux l’ouvrir dès maintenant. »).
-// Jamais le nom du destinataire du cadeau : seulement le lien vers la page de la personne.
-export function renderDrawnMail({ name, title, when, link }: { name: string; title: string; when: string; link: string }): Mail {
+// Une carte glissée dans l'enveloppe : papier crème, liseré doré, petite étiquette en capitales.
+// label et body : HTML sûr. Classe .letter : mode sombre (LETTER_CSS).
+const LETTER = '#fbf3df';
+const LETTER_CSS = `@media (prefers-color-scheme:dark){.letter{background:#1d3d33 !important;border-top-color:#36584a !important;border-right-color:#36584a !important;border-bottom-color:#36584a !important;}}
+[data-ogsb] .letter{background:#1d3d33 !important;border-top-color:#36584a !important;border-right-color:#36584a !important;border-bottom-color:#36584a !important;}`;
+const letterBox = (label: string, body: string, align = 'left') => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px;">
+              <tr><td class="letter" bgcolor="${LETTER}" style="background:${LETTER};border:1px solid #ecdcb4;border-left:4px solid ${C.gold};border-radius:12px;padding:16px 22px 18px;text-align:${align};">
+                <p class="soft" style="margin:0 0 8px;font-family:${SANS};font-size:12px;line-height:16px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:${C.muted};">${label}</p>
+                ${body}
+              </td></tr>
+            </table>`;
+// Texte libre en italique, comme écrit à la main (échappé, retours à la ligne gardés).
+const handwritten = (words: string) =>
+  `<p class="ink" style="margin:0;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:18px;line-height:28px;color:${C.ink};">${escape(words).replace(/\n/g, '<br>')}</p>`;
+
+// Formats du mail du tirage, en français. Le budget suit fmtMoney (src/lib/dom.js).
+const money = (n?: number | string | null) => {
+  const v = n == null || n === '' ? NaN : Number(n);
+  return Number.isFinite(v)
+    ? v.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: Number.isInteger(v) ? 0 : 2 })
+    : '';
+};
+// « 2027-01-09 » -> « samedi 9 janvier 2027 » (jour civil : aucun fuseau ne doit le décaler).
+const fullDay = (d?: string | null) =>
+  d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? new Date(`${d}T12:00:00Z`).toLocaleDateString('fr-FR', { dateStyle: 'full', timeZone: 'UTC' }) : '';
+// Instant ISO -> « samedi 9 janvier 2027 à 12:00 », heure de Paris.
+const parisDateTime = (iso: string) =>
+  new Date(iso).toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short', timeZone: 'Europe/Paris' });
+
+export type DrawnDetails = { budget?: number | string | null; date?: string | null; place?: string | null; message?: string | null };
+
+// Mail du tirage (notify-drawn) : dit à chacun à qui IL offre son cadeau. Un mail par personne,
+// qui ne contient que son propre destinataire. Le nom n'est que dans le corps, jamais dans le sujet
+// ni le préheader : ils s'affichent sur l'écran verrouillé et dans la liste des mails.
+//   receiver : la personne à qui offrir, et ses envies. null tant que le tirage n'est pas révélé
+//              (revealAt dans le futur) : le mail annonce alors la date, sans nom.
+//   details  : budget, date et lieu de l'échange, mot de l'organisateur (tous facultatifs).
+export function renderDrawnMail({ name, title, link, receiver = null, revealAt = null, details = {} }: {
+  name: string; title: string; link: string;
+  receiver?: { name: string; wishes?: string | null } | null;
+  revealAt?: string | null;
+  details?: DrawnDetails;
+}): Mail {
+  const footnote = 'Chut&nbsp;! Ce mail n’est que pour toi&nbsp;: garde le secret jusqu’au jour de l’échange.';
+  const sign = `-- \nLe Noël canadien\n${SITE}`;
+
+  if (!receiver) {
+    const when = revealAt ? `le ${parisDateTime(revealAt)}` : 'très bientôt';
+    const subject = `${title} : le tirage est fait`;
+    const html = layout({
+      title: subject,
+      preheader: `Tu découvriras à qui tu offres ton cadeau ${when}.`,
+      art: spot(SPOTS.gifts),
+      heading: 'Le tirage est fait&nbsp;!',
+      paragraphs: [escape(hello(name)), `Le tirage de «&nbsp;${escape(title)}&nbsp;» est fait. Tu découvriras à qui tu offres ton cadeau <strong>${escape(when)}</strong>, sur ta page.`],
+      button: { label: 'Voir mon tirage', href: escape(link) },
+      footnote,
+    });
+    const text = `${hello(name)}\n\nLe tirage de « ${title} » est fait. Tu découvriras à qui tu offres ton cadeau ${when}, sur ta page.\n\nVoir mon tirage : ${link}\n\n${footnote.replaceAll('&nbsp;', ' ')}\n\n${sign}`;
+    return { subject, html, text };
+  }
+
+  const who = receiver.name.trim() || 'un participant';
+  const wishes = plain(receiver.wishes);
+  const words = plain(details.message);
+  const facts = ([['Budget', money(details.budget)], ['Quand', fullDay(details.date)], ['Où', plain(details.place)]] as const)
+    .filter(([, v]) => v);
+  const recipient = letterBox('Tu offres ton cadeau à',
+    `<p class="h1 serif" style="margin:0;font-family:${SERIF};font-weight:400;font-size:36px;line-height:42px;color:${C.red};">${escape(who)}</p>`, 'center');
+  const wishesBox = letterBox('Ses envies', wishes ? handwritten(wishes)
+    : `<p class="soft" style="margin:0;font-family:${SANS};font-size:16px;line-height:24px;color:${C.muted};">Pas encore d’envie notée. Ta page les affichera dès qu’il y en aura.</p>`);
+  const factsTable = facts.length ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 22px;">
+              ${facts.map(([k, v]) => `<tr><td class="soft" style="padding:3px 12px 3px 0;font-family:${SANS};font-size:15px;line-height:22px;color:${C.muted};text-align:right;">${k}</td><td class="ink" style="padding:3px 0;font-family:${SANS};font-size:16px;line-height:22px;font-weight:700;color:${C.ink};text-align:left;">${escape(v)}</td></tr>`).join('\n              ')}
+            </table>` : '';
+  const subject = `${title} : à qui tu offres ton cadeau`;
   const html = layout({
-    title: `C’est tiré : ${title}`,
-    preheader: `Ton cadeau pour « ${title} » t’attend.`,
+    title: subject,
+    preheader: 'Le résultat du tirage, rien que pour toi. Garde le secret !',
     art: spot(SPOTS.gifts),
     heading: 'Le tirage est fait&nbsp;!',
-    paragraphs: [escape(hello(name)), `Le tirage de «&nbsp;${escape(title)}&nbsp;» est fait&nbsp;: ton cadeau t’attend. ${escape(when)}`],
-    button: { label: 'Ouvrir mon cadeau', href: escape(link) },
-    footnote: 'Personne ne voit le tirage des autres, pas même l’organisateur.',
+    paragraphs: [escape(hello(name)), `Voici ton tirage pour «&nbsp;${escape(title)}&nbsp;». C’est toi qui choisis et offres un cadeau à cette personne&nbsp;:`],
+    aside: [recipient, wishesBox, factsTable, words ? letterBox('Le mot de l’organisateur', handwritten(words)) : ''].filter(Boolean).join('\n            '),
+    button: { label: 'Voir à qui j’offre', href: escape(link) },
+    note: 'Sur ta page, ses envies sont toujours à jour.',
+    footnote,
+    css: LETTER_CSS,
   });
-  const text = `${hello(name)}\n\nLe tirage de « ${title} » est fait : ton cadeau t’attend.\n${when}\n\nOuvrir mon cadeau : ${link}\n\nPersonne ne voit le tirage des autres, pas même l’organisateur.\n\n-- \nLe Noël canadien\n${SITE}`;
-  return { subject: `C’est tiré : ${title}`, html, text };
+  const text = [
+    `${hello(name)}\n\n`,
+    `Voici ton tirage pour « ${title} ». C’est toi qui choisis et offres un cadeau à cette personne.\n\n`,
+    `Tu offres ton cadeau à : ${who}\n\n`,
+    wishes ? `Ses envies :\n${wishes}\n\n` : 'Ses envies : pas encore d’envie notée. Ta page les affichera dès qu’il y en aura.\n\n',
+    facts.length ? `${facts.map(([k, v]) => `${k} : ${v}`).join('\n')}\n\n` : '',
+    words ? `Le mot de l’organisateur :\n${words}\n\n` : '',
+    `Voir à qui j’offre : ${link}\n\n`,
+    `${footnote.replaceAll('&nbsp;', ' ')}\n\n`,
+    sign,
+  ].join('');
+  return { subject, html, text };
 }
 
 // « Une nouvelle surprise t'attend » (Edge Function notify-advent) : une case du calendrier vient de
@@ -222,7 +309,6 @@ export function renderDrawnMail({ name, title, when, link }: { name: string; tit
 // saisis par l'organisateur (texte brut : échappé, retours à la ligne gardés). Pas de photo : la
 // surprise reste sur le site. preview : aperçu envoyé à l'organisateur seul.
 export const PROFILE_URL = `${SITE}profil.html`;
-const LETTER = '#fbf3df';
 
 export function renderAdventMail({ name, title, caseTitle, message, unlockAt, link, preview = false }: {
   name: string; title: string; caseTitle?: string | null; message?: string | null; unlockAt: string; link: string; preview?: boolean;
@@ -232,7 +318,7 @@ export function renderAdventMail({ name, title, caseTitle, message, unlockAt, li
   const day = paris({ day: 'numeric' }), month = paris({ month: 'long' });
   const when = `${day === '1' ? '1er' : day} ${month}`; // « 1er décembre »
   const what = caseTitle?.trim() ?? '';
-  const words = (message ?? '').replace(/\r\n?/g, '\n').trim();
+  const words = plain(message);
   // La case du jour, en HTML (le chiffre reste du texte) : porte rouge, cadre doré, houx au-dessus.
   const door = `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 18px;">
   <tr><td align="center" style="padding:0 0 2px;">${img(SPOTS.holly, 'margin:0 auto;')}</td></tr>
@@ -241,13 +327,8 @@ export function renderAdventMail({ name, title, caseTitle, message, unlockAt, li
     <div style="font-family:${SANS};font-size:15px;line-height:20px;color:${C.cream};">${escape(month)}</div>
   </td></tr>
 </table>`;
-  // Le mot de la case, comme une carte glissée dans l'enveloppe : papier crème, liseré doré.
-  const letter = words && `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 22px;">
-              <tr><td class="letter" bgcolor="${LETTER}" style="background:${LETTER};border:1px solid #ecdcb4;border-left:4px solid ${C.gold};border-radius:12px;padding:16px 22px 18px;text-align:left;">
-                <p class="soft" style="margin:0 0 8px;font-family:${SANS};font-size:12px;line-height:16px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:${C.muted};">Un petit mot glissé dans la case</p>
-                <p class="ink" style="margin:0;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:18px;line-height:28px;color:${C.ink};">${escape(words).replace(/\n/g, '<br>')}</p>
-              </td></tr>
-            </table>`;
+  // Le mot de la case, comme une carte glissée dans l'enveloppe.
+  const letter = words && letterBox('Un petit mot glissé dans la case', handwritten(words));
   const intro = `La case du <strong>${escape(when)}</strong> du calendrier «&nbsp;${escape(title)}&nbsp;» vient de se débloquer.`
     + (what ? ` Derrière la porte&nbsp;: <strong>«&nbsp;${escape(what)}&nbsp;»</strong>.` : ' Une surprise t’attend derrière la porte.');
   const optOut = 'Tu reçois ce mail à chaque nouvelle case du calendrier. Pour ne plus le recevoir, décoche «&nbsp;Recevoir un mail à chaque nouvelle case&nbsp;» dans';
@@ -261,8 +342,7 @@ export function renderAdventMail({ name, title, caseTitle, message, unlockAt, li
     button: { label: 'Découvrir ma surprise', href: escape(link) },
     note: preview ? '<strong>Aperçu</strong>&nbsp;: ce mail n’est parti que vers toi.' : undefined,
     footnote: `${optOut} <a class="lk" href="${PROFILE_URL}" target="_blank" style="color:${C.green};">ton profil</a>.`,
-    css: `@media (prefers-color-scheme:dark){.letter{background:#1d3d33 !important;border-top-color:#36584a !important;border-right-color:#36584a !important;border-bottom-color:#36584a !important;}}
-[data-ogsb] .letter{background:#1d3d33 !important;border-top-color:#36584a !important;border-right-color:#36584a !important;border-bottom-color:#36584a !important;}`,
+    css: LETTER_CSS,
   });
   const text = [
     preview ? 'Aperçu : ce mail n’est parti que vers toi.\n\n' : '',

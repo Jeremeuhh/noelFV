@@ -47,7 +47,7 @@ export function mountBooster(container, opts = {}) {
   const root = document.createElement('section');
   root.className = 'nc-booster';
   root.tabIndex = -1;
-  root.setAttribute('aria-label', 'Ton cadeau');
+  root.setAttribute('aria-label', 'Ton tirage');
   root.innerHTML = template(id);
   if (solo) {
     root.classList.add('nc-booster--solo');

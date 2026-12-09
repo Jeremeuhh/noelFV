@@ -35,8 +35,9 @@ test('seules des variables Go connues, et le prénom seulement sous condition', 
 });
 
 test('mails compatibles : ni SVG ni script, préheader, mode sombre, images en absolu', () => {
-  const drawn = renderDrawnMail({ name: 'A', title: 'B', when: 'C', link: 'https://x/cadeau.html?e=1' }).html;
-  for (const html of [...Object.values(files), drawn]) {
+  const drawn = renderDrawnMail({ name: 'A', title: 'B', link: 'https://x/cadeau.html?e=1', receiver: { name: 'D', wishes: 'E' } }).html;
+  const later = renderDrawnMail({ name: 'A', title: 'B', link: 'https://x/cadeau.html?e=1', revealAt: '2026-12-24T17:00:00Z' }).html;
+  for (const html of [...Object.values(files), drawn, later]) {
     assert.doesNotMatch(html, /<svg|<script/i);
     assert.match(html, /<meta name="color-scheme" content="light dark">/);
     assert.match(html, /display:none;font-size:1px/);
@@ -55,17 +56,58 @@ test('images de public/email/ présentes, moins de 150 Ko au total', () => {
   statSync(new URL('../public/email/berkshire-swash.woff2', import.meta.url));
 });
 
-test('« c’est tiré » : texte saisi échappé, lien exact, version texte', () => {
-  const link = 'https://jeremeuhh.github.io/noelFV/cadeau.html?e=6f1c2b8e-4a3d-4e9b-9c21-7d5e8f0a1b2c';
-  const m = renderDrawnMail({ name: '<b>Zoé</b>', title: 'Noël "chez" <Mamie>', when: 'Tu peux l’ouvrir dès maintenant.', link });
-  assert.equal(m.subject, 'C’est tiré : Noël "chez" <Mamie>');
-  assert.doesNotMatch(m.html, /<b>Zoé|<Mamie>/);
+test('tirage : dit à qui on offre, dans le corps seulement ; texte saisi échappé, lien exact', () => {
+  const link = 'https://jeremeuhh.github.io/noelFV/cadeau.html?e=6f1c2b8e-4a3d-4e9b-9c21-7d5e8f0a1b2c#tirage';
+  const m = renderDrawnMail({
+    name: '<b>Zoé</b>', title: 'Noël "chez" <Mamie>', link,
+    receiver: { name: 'Léo <i>', wishes: 'Un livre\r\n& des <chaussettes>' },
+    details: { budget: 25, date: '2027-01-09', place: 'Chez Mamie', message: 'Pulls moches\nobligatoires.' },
+  });
+  // Sujet et préheader s'affichent sur l'écran verrouillé : jamais le nom du destinataire.
+  assert.equal(m.subject, 'Noël "chez" <Mamie> : à qui tu offres ton cadeau');
+  assert.match(m.html, /display:none;font-size:1px[^>]*>Le résultat du tirage, rien que pour toi\. Garde le secret !/);
+  assert.doesNotMatch(m.html, /<title>[^<]*Léo/);
+  // Le nom, en clair dans le corps, sous « Tu offres ton cadeau à ».
+  assert.match(m.html, /Tu offres ton cadeau à<\/p>\s*<p class="h1 serif"[^>]*>Léo &#60;i&#62;<\/p>/);
+  assert.match(m.html, /Ses envies<\/p>\s*<p class="ink"[^>]*>Un livre<br>&#38; des &#60;chaussettes&#62;<\/p>/);
+  assert.match(m.html, />Budget<\/td><td[^>]*>25\s€<\/td>/);
+  assert.match(m.html, />Quand<\/td><td[^>]*>samedi 9 janvier 2027<\/td>/);
+  assert.match(m.html, />Où<\/td><td[^>]*>Chez Mamie<\/td>/);
+  assert.match(m.html, /Le mot de l’organisateur<\/p>\s*<p class="ink"[^>]*>Pulls moches<br>obligatoires\.<\/p>/);
+  assert.match(m.html, />Voir à qui j’offre<\/a>/);
+  assert.match(m.html, /\.letter\{background:#1d3d33/);
+  assert.doesNotMatch(m.html, /<b>Zoé|<Mamie>|<i>|<chaussettes>/);
   assert.match(m.html, /Bonjour &#60;b&#62;Zoé&#60;\/b&#62;,/);
   assert.equal(count(m.html, `href="${link}"`), 2);
+  // Plus rien ne laisse croire qu'on reçoit un cadeau.
+  for (const s of [m.html, m.text, m.subject]) assert.doesNotMatch(s, /Ouvrir mon cadeau|ton cadeau t’attend|ouvrir ton cadeau/i);
   assert.match(m.text, /^Bonjour <b>Zoé<\/b>,\n/);
-  assert.ok(m.text.includes(link) && m.text.includes('Tu peux l’ouvrir dès maintenant.'));
+  assert.match(m.text, /\nTu offres ton cadeau à : Léo <i>\n/);
+  assert.match(m.text, /\nSes envies :\nUn livre\n& des <chaussettes>\n\nBudget : 25\s€\nQuand : samedi 9 janvier 2027\nOù : Chez Mamie\n/);
+  assert.match(m.text, /\nLe mot de l’organisateur :\nPulls moches\nobligatoires\.\n/);
+  assert.ok(m.text.includes(`Voir à qui j’offre : ${link}`));
   assert.doesNotMatch(m.text, /<a |<p|&nbsp;/);
-  assert.match(renderDrawnMail({ name: ' ', title: 'T', when: '', link }).text, /^Bonjour,\n/);
+});
+
+test('tirage sans envie ni détail : message d’attente, pas de tableau vide', () => {
+  const m = renderDrawnMail({ name: ' ', title: 'T', link: 'https://x', receiver: { name: 'Léo', wishes: '  ' } });
+  assert.match(m.html, /Pas encore d’envie notée\./);
+  assert.doesNotMatch(m.html, />Budget<|>Quand<|>Où<|Le mot de l’organisateur/);
+  assert.match(m.text, /^Bonjour,\n/);
+  assert.match(m.text, /Tu offres ton cadeau à : Léo\n\nSes envies : pas encore d’envie notée\./);
+  assert.doesNotMatch(m.text, /Budget|Le mot de/);
+});
+
+test('tirage pas encore révélé : la date (heure de Paris), aucun nom', () => {
+  const link = 'https://x/cadeau.html?e=1#tirage';
+  const m = renderDrawnMail({ name: 'Zoé', title: 'Noël', link, revealAt: '2026-12-24T17:00:00Z' });
+  assert.equal(m.subject, 'Noël : le tirage est fait');
+  assert.match(m.html, /Tu découvriras à qui tu offres ton cadeau <strong>le jeudi 24 décembre 2026 à 18:00<\/strong>/);
+  assert.doesNotMatch(m.html, /Tu offres ton cadeau à|Ses envies/);
+  assert.match(m.html, />Voir mon tirage<\/a>/);
+  assert.equal(count(m.html, `href="${link}"`), 2);
+  assert.match(m.text, /Tu découvriras à qui tu offres ton cadeau le jeudi 24 décembre 2026 à 18:00, sur ta page\./);
+  assert.ok(m.text.includes(`Voir mon tirage : ${link}`));
 });
 
 test('nouvelle surprise : date à l’heure de Paris, titre et mot de la case échappés, désinscription', () => {

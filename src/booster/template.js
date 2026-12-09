@@ -34,7 +34,7 @@ export const template = (id) => `
           <div class="nc-pack__sheen"><i></i></div>
           <svg class="nc-pack__bow" viewBox="0 0 120 82" focusable="false">${BOW}</svg>
           <div class="nc-pack__tag">
-            <span class="nc-pack__tag-to">Pour toi</span>
+            <span class="nc-pack__tag-to">Ton tirage</span>
             <span class="nc-pack__tag-event"></span>
           </div>
           <div class="nc-pack__crimp"></div>
@@ -99,7 +99,7 @@ export const template = (id) => `
       <span class="nc-booster__hint-mouse">Fais glisser la souris le long des pointillés, ou utilise le bouton.</span>
       <span class="nc-booster__hint-touch">Fais glisser ton doigt le long des pointillés pour déchirer le paquet.</span>
     </p>
-    <button type="button" class="nc-btn nc-btn--ghost nc-booster__open">Ouvrir le paquet</button>
+    <button type="button" class="nc-btn nc-btn--ghost nc-booster__open">Découvrir à qui j’offre</button>
   </div>
   <div class="nc-booster__after">
     <button type="button" class="nc-btn nc-btn--ghost nc-booster__replay">Rejouer l’ouverture</button>

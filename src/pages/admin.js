@@ -162,9 +162,9 @@ function eventCard() {
       field('ev-date', 'Date', { type: 'date', value: ev.event_date ?? '' })),
     field('ev-place', 'Lieu', { value: ev.place ?? '', maxlength: 120, autocomplete: 'off' }),
     field('ev-message', 'Message aux participants', { tag: 'textarea', rows: 3, maxlength: 600, value: ev.message ?? '' },
-      'Affiché sur la page de chacun, avec son cadeau.'),
-    field('ev-reveal', 'Ouverture des cadeaux', { type: 'datetime-local', value: toLocalInput(ev.reveal_at) },
-      'Laisse vide pour que chacun puisse ouvrir son cadeau dès le tirage.'),
+      'Affiché sur la page de chacun avec son tirage, et dans le mail du tirage.'),
+    field('ev-reveal', 'Révélation du tirage', { type: 'datetime-local', value: toLocalInput(ev.reveal_at) },
+      'Facultatif. Avant cette date, personne ne sait à qui il offre : ce n’est pas le jour de l’échange. Laisse vide pour que chacun le découvre dès le tirage.'),
     save);
   return card('event', 'L’événement', form);
 }
@@ -393,6 +393,12 @@ function addExclusion(form, btn) {
 
 const stat = (n, label) => h('li', {}, h('strong', {}, String(n)), label);
 
+// Révélation le jour de l'échange ou après : personne ne saurait à temps à qui offrir son cadeau.
+function revealWarning(ev) {
+  if (!ev.reveal_at || !ev.event_date || new Date(ev.reveal_at) < new Date(`${ev.event_date}T00:00`)) return null;
+  return h('p', { class: 'warn', id: 'reveal-late' }, `La révélation du tirage (${fmtDate(ev.reveal_at)}) tombe le jour de l’échange ou après : personne ne saura à temps à qui offrir son cadeau. Avance-la ou vide-la dans « L’événement ».`);
+}
+
 function drawCard() {
   const { ev, prog, people } = state;
   const pending = people.filter((p) => !p.approved).length;
@@ -401,6 +407,7 @@ function drawCard() {
     return card('draw', 'Tirage',
       h('ul', { class: 'stats' }, stat(prog.approved_count, 'participants validés'), stat(prog.households_count, 'foyers'), stat(prog.exclusions_count, 'exclusions')),
       pending ? h('p', { class: 'warn' }, `${pending} inscription${pending > 1 ? 's' : ''} en attente : valide-les avant, sinon elles ne seront pas dans le tirage.`) : null,
+      revealWarning(ev),
       h('p', {}, 'Le tirage se fait dans ton navigateur puis il est enregistré. Personne ne voit les paires, pas même toi.'),
       h('button', { type: 'button', class: 'btn primary big', id: 'draw-go', disabled: !ready, onclick: (e) => runDraw(e.currentTarget) }, 'Lancer le tirage'),
       ready ? null : h('p', { class: 'hint' }, 'Il faut au moins 3 participants validés.'));
@@ -409,12 +416,13 @@ function drawCard() {
   const late = prog.unassigned_user_ids ?? [];
   return card('draw', 'Tirage',
     h('p', { class: 'ok-box' }, `Tirage fait${ev.draw_version > 1 ? ` (${ev.draw_version}ᵉ version)` : ''}. `,
-      later ? `Les cadeaux s’ouvriront le ${fmtDate(ev.reveal_at)}.` : 'Chacun peut ouvrir son cadeau.'),
+      later ? `Chacun découvrira à qui il offre le ${fmtDate(ev.reveal_at)}.` : 'Chacun peut voir à qui il offre.'),
+    revealWarning(ev),
     h('ul', { class: 'stats' },
       stat(`${prog.assigned_count}/${prog.approved_count}`, 'dans le tirage'),
-      stat(prog.opened_count, prog.opened_count > 1 ? 'cadeaux ouverts' : 'cadeau ouvert')),
+      stat(prog.opened_count, prog.opened_count > 1 ? 'tirages découverts' : 'tirage découvert')),
     late.length ? [h('h3', {}, 'Retardataires'),
-      h('p', { class: 'hint' }, 'Validés après le tirage. Les ajouter ne change le destinataire que d’une seule personne, de préférence quelqu’un qui n’a pas encore ouvert son cadeau.'),
+      h('p', { class: 'hint' }, 'Validés après le tirage. Les ajouter ne change le destinataire que d’une seule personne, de préférence quelqu’un qui n’a pas encore découvert son tirage.'),
       h('ul', { class: 'admin-list' }, late.map((id) => h('li', {}, h('span', { class: 'who' }, nameOf(id)),
         h('button', { type: 'button', class: 'btn small primary', id: `late-${id}`, 'aria-label': `Ajouter ${nameOf(id)} au tirage`,
           onclick: (e) => act('draw', e.currentTarget, 'Ajout…', async () => {
@@ -422,13 +430,18 @@ function drawCard() {
             return `${nameOf(id)} fait partie du tirage.`;
           }) }, 'Ajouter au tirage'))))] : null,
     pending ? h('p', { class: 'hint' }, `${pending} inscription${pending > 1 ? 's' : ''} en attente de validation.`) : null,
-    // Mail « c'est tiré » : Edge Function notify-drawn, affichée une fois déployée avec son SMTP.
+    // Mail du tirage : Edge Function notify-drawn, affichée une fois déployée avec son SMTP. Chacun
+    // reçoit le nom de la personne à qui il offre ; renvoyable, les paires restent celles en base.
     import.meta.env.VITE_NOTIFY_DRAWN === 'on'
-      ? h('button', { type: 'button', class: 'btn', id: 'draw-notify', onclick: (e) => act('draw', e.currentTarget, 'Envoi…', async () => {
+      ? [h('button', { type: 'button', class: 'btn', id: 'draw-notify', onclick: (e) => act('draw', e.currentTarget, 'Envoi…', async () => {
           const { data, error } = await sb.functions.invoke('notify-drawn', { body: { event_id: ev.id } });
           if (error) throw error;
-          return `Mail envoyé à ${data.sent} participant${data.sent > 1 ? 's' : ''}.` + (data.failed ? ` ${data.failed} envoi(s) en échec.` : '');
-        }) }, 'Prévenir tout le monde par mail')
+          return `Mail envoyé à ${data.sent} participant${data.sent > 1 ? 's' : ''}.` + (data.failed ? ` ${data.failed} envoi(s) en échec.` : '')
+            + (data.unassigned ? ` ${data.unassigned} pas encore dans le tirage : ajoute-les d’abord.` : '');
+        }) }, 'Envoyer à chacun son tirage par mail'),
+        h('p', { class: 'hint' }, later
+          ? `Avant le ${fmtDate(ev.reveal_at)}, ce mail annonce seulement cette date, sans nom.`
+          : 'Chacun reçoit le nom de la personne à qui il offre, ses envies et les détails. Le compte d’envoi garde une copie de chaque mail.')]
       : null,
     redraw());
 }
@@ -443,7 +456,7 @@ function redraw() {
   const opened = prog.opened_count;
   return h('div', { class: 'confirm', role: 'group', 'aria-labelledby': 'draw-confirm' },
     h('p', { id: 'draw-confirm', tabindex: '-1' }, h('strong', {}, 'Relancer le tirage ? '),
-      opened ? `${opened} personne${opened > 1 ? 's ont' : ' a'} déjà ouvert son cadeau : tout le monde aura un nouveau destinataire, y compris ${opened > 1 ? 'elles' : 'elle'}.`
+      opened ? `${opened} personne${opened > 1 ? 's ont' : ' a'} déjà découvert à qui ${opened > 1 ? 'elles offrent' : 'elle offre'} : tout le monde aura un nouveau destinataire, y compris ${opened > 1 ? 'elles' : 'elle'}.`
         : 'Tout le monde aura un nouveau destinataire.'),
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn danger', id: 'draw-redo', onclick: (e) => runDraw(e.currentTarget) }, 'Oui, relancer'),

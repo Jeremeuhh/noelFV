@@ -5,7 +5,7 @@ Une petite appli web pour organiser un Noël canadien (un Secret Santa) entre am
 - **Inscription** par le lien d'invitation de l'organisateur : prénom, email, mot de passe. Un mail confirme l'adresse, puis l'organisateur valide l'inscription.
 - **Organisation** (page *Organiser*) : détails du Noël, lien d'invitation, foyers et exclusions, tirage, retardataires, calendrier de l'Avent. Le tirage est calculé dans le navigateur de l'organisateur (`src/draw.js`), puis vérifié et enregistré par la base. Les paires ne s'affichent jamais.
 - **Calendrier de l'Avent** : chaque case se débloque à sa date et à son heure (heure de Paris), s'ouvre comme un paquet et révèle le petit mot de l'organisateur, puis des photos et des vidéos communes à tous, à voir en grand, télécharger ou enregistrer sur le téléphone. À chaque déblocage, un mail « Une nouvelle surprise t'attend » prévient les participants.
-- **Grand cadeau** : le jour du tirage, on ouvre le paquet et on découvre à qui on offre, ses envies et les détails du Noël. Le lien du mail « Le tirage est fait » (`cadeau.html?e=…`) mène au calendrier, le grand cadeau en tête tant qu'il n'est pas ouvert.
+- **À qui j'offre** : une fois le tirage fait, chacun apprend à qui **il offre** son cadeau. Le mail du tirage le dit directement (« Tu offres ton cadeau à : … », avec ses envies, le budget, la date et le lieu) ; sur le site, le paquet « Découvrir à qui j'offre » révèle le même nom, avec ses envies toujours à jour. Le lien du mail (`cadeau.html?e=…#tirage`) met le tirage en tête de page.
 
 Stack : [Vite](https://vite.dev) (site multi-pages servi sous `/noelFV/`), [Supabase](https://supabase.com) (comptes, Postgres avec RLS, stockage privé des photos et vidéos, Edge Functions), GitHub Pages.
 
@@ -37,7 +37,7 @@ npm run test:e2e   # parcours complets dans Chromium sans fenêtre, à 375 et 12
 npm run test:db    # RLS et RPC sur la base distante, dans une transaction annulée
 E2E_BASE_URL=https://jeremeuhh.github.io/noelFV/ npm run test:e2e  # mêmes parcours sur le site publié
 node scripts/test-notify.mjs  # Edge Function notify-advent déployée (mails vers des alias de l'adresse d'envoi seulement)
-npm run test:booster  # animation d'ouverture du cadeau, sur sa page de démo (ffmpeg requis)
+npm run test:booster  # animation de révélation du tirage, sur sa page de démo (ffmpeg requis)
 ```
 
 Les tests e2e tournent contre le build (`vite preview`, port 4174) et le vrai projet Supabase. Chaque fichier crée ses comptes et son Noël de test avec la clé secrète locale, puis les supprime. Aucun vrai mail ne part : l'inscription et le mot de passe oublié sont simulés, les liens des mails sont créés avec `generateLink` (qui n'envoie rien) puis ouverts dans un navigateur vierge, et l'aperçu du mail d'une case est intercepté. Les comptes de test sont en `@example.test` : le mail des cases les saute. `e2e/calendrier3d.spec.js` et `e2e/message3d.spec.js` prennent Chromium complet (`channel: 'chromium'`) pour avoir le vrai GPU ; sans WebGL matériel, ils sont sautés.
@@ -87,7 +87,10 @@ Dans *Organiser › Calendrier de l'Avent*, l'organisateur crée les cases (date
   set -a; . ./.env.local; set +a; npx supabase config push --yes
   ```
 
-- Le mail « c'est tiré » passe par l'Edge Function `supabase/functions/notify-drawn`, avec le même compte Gmail. Ses secrets et sa commande de déploiement sont en tête du fichier. Le bouton *Prévenir tout le monde par mail* apparaît quand la variable de dépôt `VITE_NOTIFY_DRAWN` vaut `on`.
+- Le mail du tirage passe par l'Edge Function `supabase/functions/notify-drawn`, avec le même compte Gmail. Ses secrets et sa commande de déploiement sont en tête du fichier. Le bouton *Envoyer à chacun son tirage par mail* apparaît quand la variable de dépôt `VITE_NOTIFY_DRAWN` vaut `on`.
+  - Un mail par participant validé, qui ne contient que **son** destinataire : « Tu offres ton cadeau à : … », ses envies, le budget, la date et le lieu de l'échange, le mot de l'organisateur. Le nom n'est que dans le corps du mail, jamais dans le sujet ni l'aperçu (écran verrouillé).
+  - Avant la date de *Révélation du tirage*, le mail n'annonce que cette date, sans nom, comme la page.
+  - Renvoyable sans refaire le tirage : la fonction relit les paires en base à chaque envoi. Un retardataire validé mais pas encore ajouté au tirage ne reçoit rien (compté à part).
 - Le mail « 🎁 Une nouvelle surprise t'attend » part tout seul au déblocage de chaque case, vers chaque participant validé : son prénom, la date et le titre de la case, le petit mot s'il y en a un, et le bouton *Découvrir ma surprise* (`cadeau.html?e=…&case=…`, qui met la case en avant). Pas de photo : la surprise reste sur le site.
   - Une tâche `pg_cron` (`notify-advent`, toutes les 5 minutes) appelle l'Edge Function `supabase/functions/notify-advent` par `pg_net`, seulement s'il y a une case à annoncer. Son URL et le secret partagé sont dans Vault, jamais dans le dépôt.
   - Une case vide n'est annoncée qu'une fois remplie ; après un dépôt de photos ou de vidéos, le mail attend 10 minutes que l'envoi soit fini.
@@ -114,7 +117,7 @@ La page impose une CSP stricte : scripts et styles du site seulement, connexions
 
 ## Ce qui est protégé, et ce qui ne l'est pas
 
-- Personne ne voit le tirage des autres dans l'appli, pas même l'organisateur : la base ne renvoie à chacun que son propre destinataire.
+- Personne ne voit le tirage des autres dans l'appli, pas même l'organisateur : la base ne renvoie à chacun que son propre destinataire, et le mail du tirage ne donne à chacun que le sien.
 - Le tirage est uniforme parmi tous les tirages possibles. Il évite les échanges croisés (A offre à B et B offre à A) quand c'est possible.
 - Le lien d'invitation permet seulement de demander à participer : l'organisateur valide chaque inscription. La base ne garde qu'une empreinte du code ; le lien en clair reste sur l'appareil de l'organisateur, qui peut en créer un nouveau à tout moment (l'ancien cesse alors de marcher).
 
@@ -122,6 +125,7 @@ Les limites qui restent :
 
 - Le tirage est calculé dans le navigateur de l'organisateur. Un organisateur qui sait se servir des outils de développement peut lire les paires à ce moment-là. Pour s'en prémunir, confie le bouton *Lancer le tirage* à quelqu'un qui ne participe pas.
 - Le propriétaire du projet Supabase peut lire toute la base depuis le tableau de bord.
+- Le mail du tirage contient le nom du destinataire : le compte Gmail d'envoi en garde une copie dans *Messages envoyés*. Qui lit ce compte voit toutes les paires. Envoie depuis un compte que les participants ne lisent pas, ou vide ce dossier sans l'ouvrir.
 - Un organisateur peut créer un lien de mot de passe pour n'importe quel participant (dépannage), donc entrer dans son compte. Le compte ne montre pourtant que le destinataire de ce participant.
 - Une URL signée de photo ou de vidéo transférée à quelqu'un marche jusqu'à son expiration (6 heures).
 
@@ -130,12 +134,12 @@ Les limites qui restent :
 | Cas | Ce qui se passe |
 |---|---|
 | Retardataire | Le lien d'invitation marche encore après le tirage (sauf si les inscriptions sont fermées). L'organisateur le valide, puis *Ajouter au tirage* : un seul cadeau change de destinataire. |
-| Refaire le tirage | *Relancer le tirage* demande confirmation et dit combien de cadeaux ont déjà été ouverts. Tout le monde reçoit un nouveau destinataire. |
+| Refaire le tirage | *Relancer le tirage* demande confirmation et dit combien de personnes ont déjà découvert à qui elles offrent. Tout le monde reçoit un nouveau destinataire. |
 | Quelqu'un se retire après le tirage | *Retirer*, puis relancer le tirage. |
 | Mot de passe oublié | Lien *Mot de passe oublié* sur la page de connexion. |
 | Couples, foyers | Même nom de foyer, ou exclusion « X n'offre pas à Y » dans un sens ou dans les deux. |
 | Tirage impossible, ou moins de 3 personnes | Message clair, rien n'est tiré. |
-| Date d'ouverture | Facultative : avant cette date, le destinataire n'est pas visible. Le calendrier suit les dates de ses propres cases. |
+| Révélation du tirage | Facultative : avant cette date, personne ne sait à qui il offre, ni sur le site ni dans le mail. Ce n'est pas le jour de l'échange (champ *Date*) : une révélation ce jour-là ou après est signalée dans *Organiser*, car personne n'aurait le temps d'acheter son cadeau. Le calendrier suit les dates de ses propres cases. |
 | Mauvaise date pour une case | *Changer la date* en tête de la case. Déjà débloquée et repoussée : elle redevient secrète, le mail repart à la nouvelle date après confirmation. |
 | Pas de mail pour une case | Couper *Prévenir par mail* sur la case avant son déblocage. Les cases déjà débloquées à la mise en service n'ont pas eu de mail. |
 | Un participant ne veut plus de mails | Il décoche *Recevoir un mail à chaque nouvelle case* dans *Profil*. |

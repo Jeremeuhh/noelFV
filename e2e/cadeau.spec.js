@@ -36,7 +36,7 @@ const watch = (page) => {
   return errors;
 };
 const booster = (page) => page.locator('.nc-booster').first();
-const openButton = (page) => page.getByRole('button', { name: 'Ouvrir le paquet' });
+const openButton = (page) => page.getByRole('button', { name: 'Découvrir à qui j’offre' });
 // Captures : après les animations d'entrée de la page (les animations infinies du décor exceptées).
 const settle = (page) => page.evaluate(() => Promise.all(document.getAnimations()
   .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))));
@@ -209,7 +209,7 @@ test('grand cadeau : en tête tant qu’il n’est pas ouvert, booster sans cart
   const errors = watch(page);
   await login(page, bruno);
   await page.goto(`cadeau.html?e=${ev.id}`);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ton cadeau t’attend');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Découvre à qui tu offres');
   await expect(firstSection(page)).toHaveClass(/big-gift--pending/);
   await expect(booster(page)).toHaveAttribute('data-state', 'closed');
   await expect(page.locator('.nc-card')).toHaveCount(1);
@@ -238,7 +238,7 @@ test('date d’ouverture future : patience pour le cadeau, calendrier ouvert ; c
   await db.from('events').update({ reveal_at: '2099-12-24T17:00:00Z' }).eq('id', ev.id);
   await login(page, david);
   await page.goto(`cadeau.html?e=${ev.id}`);
-  await expect(page.getByText('Ton cadeau s’ouvrira le')).toBeVisible();
+  await expect(page.getByText('Tu découvriras à qui tu offres ton cadeau le')).toBeVisible();
   await expect(page.locator('.nc-booster')).toHaveCount(0);
   await expect(page.locator('.adv-cell--ready')).toHaveCount(1);
 

@@ -1,8 +1,9 @@
 // Page d'un participant pour un Noël : le calendrier de l'Avent (cases qui se débloquent en
-// décembre, avec photos et vidéos) et le grand cadeau du tirage (destinataire, envies, détails).
-// cadeau.html?e=<event_id> est le lien du mail « Le tirage est fait » : tant que le grand cadeau
-// n'est pas ouvert, il passe en tête de page. cadeau.html?e=<event_id>&case=<id> : lien du mail
-// « Une nouvelle surprise t'attend », qui met cette case en avant.
+// décembre, avec photos et vidéos) et son tirage, « À qui j'offre » (la personne à qui il offre son
+// cadeau, ses envies, les détails). cadeau.html?e=<event_id>#tirage est le lien du mail du tirage :
+// le tirage passe en tête de page, comme tant qu'il n'a pas été découvert.
+// cadeau.html?e=<event_id>&case=<id> : lien du mail « Une nouvelle surprise t'attend », qui met
+// cette case en avant.
 import { boot, render } from '../lib/layout.js';
 import { sb } from '../lib/supabase.js';
 import { h, eventInfo, fmtDate, fmtMoney, revealed } from '../lib/dom.js';
@@ -30,21 +31,22 @@ async function show(ev, approved) {
   if (!approved) {
     return render('Ton Noël', title, scene('attente'), h('p', { class: 'card' }, 'Ton inscription attend la validation de l’organisateur.'), back);
   }
-  const gift = await bigGift(ev);
+  const gift = await myDraw(ev);
   const calendar = h('div', { class: 'adv-mount' });
   const advent = h('section', { class: 'advent', 'aria-labelledby': 'advent-title' },
     h('h2', { id: 'advent-title' }, 'Calendrier de l’Avent'),
     h('p', { class: 'muted' }, 'Une case se débloque à chaque date : des vidéos et des photos à ouvrir, puis à garder.'),
     calendar);
-  render(gift.pending ? 'Ton cadeau t’attend' : 'Ton Noël', title, gift.pending ? [gift.el, advent] : [advent, gift.el]);
+  const first = gift.pending || location.hash === '#tirage';
+  render(gift.pending ? 'Découvre à qui tu offres' : 'Ton Noël', title, first ? [gift.el, advent] : [advent, gift.el]);
   gift.mount?.();
   await mountCalendar(calendar, { eventId: ev.id, eventTitle: ev.title, focusItem: params.get('case') });
 }
 
-// Le grand cadeau : { el, pending (à ouvrir : mis en tête), mount() (après insertion dans la page) }.
-async function bigGift(ev) {
-  const section = (...kids) => h('section', { class: 'big-gift', 'aria-labelledby': 'gift-title' },
-    h('h2', { class: 'big-gift__title', id: 'gift-title' }, 'Le grand cadeau'), ...kids);
+// Mon tirage : { el, pending (pas encore découvert : mis en tête), mount() (après insertion dans la page) }.
+async function myDraw(ev) {
+  const section = (...kids) => h('section', { class: 'big-gift', id: 'tirage', 'aria-labelledby': 'gift-title' },
+    h('h2', { class: 'big-gift__title', id: 'gift-title' }, 'À qui j’offre'), ...kids);
   if (ev.status !== 'drawn') {
     return { el: section(h('div', { class: 'card' },
       h('p', {}, 'Le tirage n’est pas encore fait. Tu découvriras à qui tu offres un cadeau dès qu’il le sera.'),
@@ -52,7 +54,7 @@ async function bigGift(ev) {
   }
   if (!revealed(ev)) {
     return { el: section(h('div', { class: 'card' },
-      h('p', {}, `Le tirage est fait. Ton cadeau s’ouvrira le ${fmtDate(ev.reveal_at)}.`), eventInfo(ev))) };
+      h('p', {}, `Le tirage est fait. Tu découvriras à qui tu offres ton cadeau le ${fmtDate(ev.reveal_at)}.`), eventInfo(ev))) };
   }
   const { data: mine, error: err } = await sb.rpc('my_assignment', { p_event_id: ev.id }).maybeSingle();
   if (err) return { el: section(h('p', { class: 'warn' }, message(err))) };

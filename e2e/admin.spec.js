@@ -34,7 +34,7 @@ test('événement : détails enregistrés', async ({ page }, testInfo) => {
   await page.getByLabel('Budget (€)').fill('30');
   await page.getByLabel('Lieu').fill('Chez Mamie, Québec');
   await page.getByLabel('Message aux participants').fill('Pulls moches obligatoires.');
-  await page.getByLabel('Ouverture des cadeaux').fill('2026-12-24T18:00');
+  await page.getByLabel('Révélation du tirage').fill('2026-12-24T18:00');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Enregistré.$/ })).toBeVisible();
   const { data } = await db.from('events').select('title, budget, place, message, reveal_at').eq('id', ev.id).single();
@@ -92,7 +92,7 @@ test('tirage : enregistré, contraintes respectées, aucune paire affichée', as
   page.on('request', (r) => { if (r.url().includes('/rpc/admin_save_draw')) sent = r.postDataJSON(); });
   await page.getByRole('button', { name: 'Lancer le tirage' }).click();
   await expect(page.getByText('Tirage enregistré pour 5 participants.')).toBeVisible();
-  await expect(page.getByText(/Tirage fait\. Les cadeaux s’ouvriront le/)).toBeVisible();
+  await expect(page.getByText(/Tirage fait\. Chacun découvrira à qui il offre le/)).toBeVisible();
   expect(sent.p_pairs).toHaveLength(5);
   const pairs = await pairsOf(1);
   expect(pairs).toHaveLength(5);
@@ -122,7 +122,7 @@ test('retardataire inséré sans tout relancer, puis re-tirage confirmé', async
     .eq('event_id', ev.id).eq('version', 1).eq('giver_id', bruno.id);
   await page.reload();
   await page.getByRole('button', { name: 'Relancer le tirage' }).click();
-  await expect(page.getByText('1 personne a déjà ouvert son cadeau')).toBeVisible();
+  await expect(page.getByText('1 personne a déjà découvert à qui elle offre')).toBeVisible();
   await page.screenshot({ path: shot(`${testInfo.project.name}-admin-04-confirmation-retirage`), fullPage: true });
   await page.getByRole('button', { name: 'Annuler' }).click();
   await expect(page.getByRole('button', { name: 'Relancer le tirage' })).toBeFocused();

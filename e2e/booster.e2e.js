@@ -6,7 +6,7 @@ const DEMO = 'booster-demo.html';
 
 const booster = (page) => page.locator('.nc-booster');
 const opened = (page) => page.evaluate(() => window.__booster.opened);
-const openButton = (page) => page.getByRole('button', { name: 'Ouvrir le paquet' });
+const openButton = (page) => page.getByRole('button', { name: 'Découvrir à qui j’offre' });
 const replayButton = (page) => page.getByRole('button', { name: 'Rejouer l’ouverture' });
 
 // Points de départ et d'arrivée d'un glissé sur la bande du haut.

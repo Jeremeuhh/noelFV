@@ -38,6 +38,18 @@ test('dérangement valide, sans réciprocité, sur 1000 tirages', () => {
   for (let r = 0; r < 1000; r++) check(NAMES, [], draw(NAMES));
 });
 
+test('toutes tailles de groupe : chacun offre et reçoit une fois, jamais à soi-même', () => {
+  for (const n of [3, 4, 5, 7, 10, 13, 20, 30, 60]) {
+    const names = Array.from({ length: n }, (_, i) => `P${i}`);
+    // Couples (0,1), (2,3)… exclus dans les deux sens, sauf pour 3 où ce serait impossible.
+    const excl = n > 3 ? sym(Array.from({ length: Math.floor(n / 2) - 1 }, (_, k) => [2 * k, 2 * k + 1])) : [];
+    for (let r = 0; r < 200; r++) {
+      check(names, [], draw(names));
+      check(names, excl, draw(names, excl));
+    }
+  }
+});
+
 test('exclusions de couples et de foyer respectées', () => {
   const excl = sym([[0, 1], [2, 3], [2, 4], [3, 4]]); // Alice+Bruno, foyer Chloé/David/Emma
   for (let r = 0; r < 1000; r++) check(NAMES, excl, draw(NAMES, excl));
